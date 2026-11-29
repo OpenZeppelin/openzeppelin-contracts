@@ -17,7 +17,7 @@ import {ERC7540} from "./ERC7540.sol";
  * Production equivalents:
  * https://github.com/Storm-Labs-Inc/cove-contracts-core/blob/master/src/BasketToken.sol[Cove],
  * https://github.com/AmphorProtocol/asynchronous-vault/tree/main[Amphor],
- * https://github.com/hopperlabsxyz/lagoon-v0/blob/main/src/v0.5.0/ERC7540.sol[Lagoon].
+ * https://github.com/hopperlabsxyz/lagoon-v0/blob/v0.5.0/src/v0.5.0/ERC7540.sol[Lagoon].
  *
  * The `requestId` returned by {requestRedeem} is the epoch ID. By default, epochs are weekly
  * and start on Mondays (`(block.timestamp + 3 days) / 1 weeks`); override {currentRedeemEpoch} to change
