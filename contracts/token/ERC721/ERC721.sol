@@ -91,6 +91,9 @@ abstract contract ERC721 is Context, ERC165, IERC721, IERC721Metadata, IERC721Er
 
     /**
      * @dev Sets the name of the token collection.
+     *
+     * NOTE: The EIP-712 domain name used by {ERC721Votes} is set at construction (see {EIP712}) and is not affected
+     * by this function.
      */
     function _setName(string memory name_) internal virtual {
         _name = name_;
