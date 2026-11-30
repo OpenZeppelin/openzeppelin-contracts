@@ -35,6 +35,8 @@ abstract contract ERC721 is Context, ERC165, IERC721, IERC721Metadata, IERC721Er
 
     /**
      * @dev Initializes the contract by setting a `name` and a `symbol` to the token collection.
+     *
+     * Both values can be updated by derived contracts through {_setName} and {_setSymbol}.
      */
     constructor(string memory name_, string memory symbol_) {
         _name = name_;
