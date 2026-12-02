@@ -12,6 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // returned, otherwise its failure surfaces as an unhandled rejection, possibly in another test.
 const ASYNC_MATCHERS = new Set([
   'eventually',
+  'fulfilled',
   'rejected',
   'rejectedWith',
   'reverted',
@@ -42,7 +43,15 @@ const awaitAsyncMatchers = {
         }
         top = parent;
       }
-      if (isAsync && top.parent.type === 'ExpressionStatement') {
+      // The promise is dropped if the chain is a statement, or the body of an arrow passed to `forEach`.
+      const parent = top.parent;
+      const dropped =
+        parent.type === 'ExpressionStatement' ||
+        (parent.type === 'ArrowFunctionExpression' &&
+          parent.body === top &&
+          parent.parent.type === 'CallExpression' &&
+          parent.parent.callee.property?.name === 'forEach');
+      if (isAsync && dropped) {
         context.report({ node: top, messageId: 'missingAwait' });
       }
     },
