@@ -40,8 +40,8 @@ import {ERC7540} from "./ERC7540.sol";
  * and {_asyncMaxMint} (or {maxMint}) to limit {mint}. The two limits are independent: capping only one of them
  * leaves the other claim function uncapped. Such overrides MUST only restrict the limit, never return more than
  * the parent implementation: a larger limit lets a controller claim shares for assets it never deposited.
- * Depositing the assets returned by {_asyncMaxDeposit}, or minting their share-equivalent, consumes exactly
- * that amount of assets.
+ * {mint} consumes the assets worth the minted shares at the current rate (rounded up), so a remainder worth less
+ * than one share may stay claimable after minting the full {maxMint}.
  *
  * NOTE: This module does not support temporary share custody through {_depositShareOrigin}. The constructor
  * tries to enforce that property, but the check runs once at construction and only sees the value
@@ -129,14 +129,9 @@ abstract contract ERC7540DelayDeposit is ERC7540, IERC6372 {
 
     /**
      * @dev Consumes the assets worth `shares` at the current rate (rounded up) from claimable deposits and returns them.
-     * Minting the share-equivalent of {_asyncMaxDeposit} consumes exactly that amount of assets.
      */
     function _consumeClaimableMint(uint256 shares, address controller) internal virtual override returns (uint256) {
-        uint256 maxAssets = _asyncMaxDeposit(controller);
-        uint256 assets =
-            shares == _convertToShares(maxAssets, Math.Rounding.Floor)
-                ? maxAssets
-                : _convertToAssets(shares, Math.Rounding.Ceil);
+        uint256 assets = _convertToAssets(shares, Math.Rounding.Ceil);
         _claimedDeposits[controller] += assets;
         return assets;
     }
