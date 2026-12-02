@@ -15,6 +15,7 @@ const ASYNC_MATCHERS = new Set([
   'fulfilled',
   'rejected',
   'rejectedWith',
+  'revert',
   'reverted',
   'revertedWith',
   'revertedWithCustomError',
