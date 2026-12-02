@@ -8,25 +8,57 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// A chai matcher that returns a promise (`eventually`, `reverted*`, `emit`, balance changes) must be awaited or
+// returned, otherwise its failure surfaces as an unhandled rejection, possibly in another test.
+const ASYNC_MATCHERS = new Set([
+  'eventually',
+  'rejected',
+  'rejectedWith',
+  'reverted',
+  'revertedWith',
+  'revertedWithCustomError',
+  'revertedWithPanic',
+  'revertedWithoutReason',
+  'emit',
+  'changeTokenBalance',
+  'changeTokenBalances',
+  'changeEtherBalance',
+  'changeEtherBalances',
+]);
+
+const awaitAsyncMatchers = {
+  meta: { type: 'problem', messages: { missingAwait: 'Async chai matcher must be awaited or returned.' } },
+  create: context => ({
+    'CallExpression[callee.name="expect"]'(node) {
+      // Walk up the `expect(...).a.b(...).c` chain, looking for an async matcher.
+      let isAsync = false;
+      let top = node;
+      for (;;) {
+        const parent = top.parent;
+        if (parent.type === 'MemberExpression' && parent.object === top) {
+          isAsync ||= ASYNC_MATCHERS.has(parent.property.name);
+        } else if (!(parent.type === 'CallExpression' && parent.callee === top)) {
+          break;
+        }
+        top = parent;
+      }
+      if (isAsync && top.parent.type === 'ExpressionStatement') {
+        context.report({ node: top, messageId: 'missingAwait' });
+      }
+    },
+  }),
+};
+
 export default [
   js.configs.recommended,
   prettier,
   {
-    plugins: { mocha },
+    plugins: { mocha, local: { rules: { 'await-async-matchers': awaitAsyncMatchers } } },
     rules: {
       'mocha/no-async-suite': 'error',
       'mocha/no-exclusive-tests': 'error',
       'mocha/no-pending-tests': 'error',
-      'no-restricted-syntax': [
-        'error',
-        {
-          // A chai matcher that returns a promise (`eventually`, `reverted*`, `emit`, balance changes) must be
-          // awaited or returned, otherwise its failure surfaces as an unhandled rejection, possibly in another test.
-          selector:
-            'ExpressionStatement > CallExpression:has(CallExpression[callee.name="expect"]):has(MemberExpression[property.name=/^(eventually|rejected|rejectedWith|reverted|revertedWith|revertedWithCustomError|revertedWithPanic|revertedWithoutReason|emit|changeTokenBalance|changeTokenBalances|changeEtherBalance|changeEtherBalances)$/]):not(:has(FunctionExpression)):not(:has(ArrowFunctionExpression))',
-          message: 'Async chai matcher must be awaited or returned.',
-        },
-      ],
+      'local/await-async-matchers': 'error',
     },
   },
   {
