@@ -11,6 +11,6 @@ abstract contract ERC7540SyncMock is SyncDeposit, ERC7540SyncRedeem {
     // Always `false` during construction (calldata is empty), but not a compile-time constant. Otherwise the
     // optimizer sees that the constructor always reverts, drops the immutable assignments, and compilation fails.
     function _isDepositAsync() internal pure override(ERC7540, SyncDeposit) returns (bool) {
-        return msg.data.length > 0;
+        return msg.data.length == type(uint256).max;
     }
 }
