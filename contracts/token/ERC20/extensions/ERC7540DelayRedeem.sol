@@ -118,9 +118,10 @@ abstract contract ERC7540DelayRedeem is ERC7540, IERC6372 {
      */
     function _consumeClaimableWithdraw(uint256 assets, address controller) internal virtual override returns (uint256) {
         uint256 maxShares = _asyncMaxRedeem(controller);
-        uint256 shares = assets == _convertToAssets(maxShares, Math.Rounding.Floor)
-            ? maxShares
-            : _convertToShares(assets, Math.Rounding.Ceil);
+        uint256 shares =
+            assets == _convertToAssets(maxShares, Math.Rounding.Floor)
+                ? maxShares
+                : _convertToShares(assets, Math.Rounding.Ceil);
         _claimedRedeems[controller] += shares;
         return shares;
     }

@@ -133,9 +133,10 @@ abstract contract ERC7540DelayDeposit is ERC7540, IERC6372 {
      */
     function _consumeClaimableMint(uint256 shares, address controller) internal virtual override returns (uint256) {
         uint256 maxAssets = _asyncMaxDeposit(controller);
-        uint256 assets = shares == _convertToShares(maxAssets, Math.Rounding.Floor)
-            ? maxAssets
-            : _convertToAssets(shares, Math.Rounding.Ceil);
+        uint256 assets =
+            shares == _convertToShares(maxAssets, Math.Rounding.Floor)
+                ? maxAssets
+                : _convertToAssets(shares, Math.Rounding.Ceil);
         _claimedDeposits[controller] += assets;
         return assets;
     }
