@@ -102,7 +102,7 @@ index 8d794c2b0..9637a5205 100644
  
 @@ -64,10 +67,11 @@ Once installed, you can use the contracts in the library by importing them:
  ```solidity
- pragma solidity >0.8.999 <0.10.0;
+ pragma solidity ^0.8.31;
  
 -import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 +import {ERC721Upgradeable} from "@openzeppelin/contracts-upgradeable/token/ERC721/ERC721Upgradeable.sol";
