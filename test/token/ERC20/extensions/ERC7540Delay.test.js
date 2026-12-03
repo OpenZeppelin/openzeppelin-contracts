@@ -505,7 +505,7 @@ describe('ERC7540Delay', function () {
         this.mock = await ethers.deployContract('$ERC7540DelayCappedHooksMock', [name, symbol, this.token]);
       });
 
-      it('mint(maxMint) consumes the assets worth the minted share', async function () {
+      it('mint(maxMint) consumes the whole request', async function () {
         // setup: 599 assets back 1 share, which with the virtual share and asset gives (599 + 1) / (1 + 1) = 300
         // assets per share, and alice has a matured deposit of 500 assets
         await this.token.$_mint(this.mock, 599n);
@@ -521,27 +521,18 @@ describe('ERC7540Delay', function () {
         await expect(this.mock.convertToShares(500n)).to.eventually.equal(1n);
 
         // action: claim with mint(maxMint)
-        await expect(
-          this.mock.connect(this.alice).mint(1n, this.alice, ethers.Typed.address(this.alice)),
-        ).to.changeTokenBalance(ethers, this.mock, this.alice, 1n);
+        await expect(this.mock.connect(this.alice).mint(1n, this.alice, ethers.Typed.address(this.alice)))
+          .to.emit(this.mock, 'Deposit')
+          .withArgs(this.alice, this.alice, 500n, 1n);
 
-        // expect: alice received 1 share for 300 assets, and the remaining 200 stay in the request
-        await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(1n);
-        await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(200n);
-        await expect(this.mock.maxMint(this.alice)).to.eventually.equal(0n);
-
-        // action: claim the remaining 200 assets with deposit(maxDeposit)
-        await expect(
-          this.mock.connect(this.alice).deposit(200n, this.alice, ethers.Typed.address(this.alice)),
-        ).to.changeTokenBalance(ethers, this.mock, this.alice, 0n);
-
-        // expect: at the current rate the remaining assets are worth less than a share, so the claim consumes them and
-        // alice receives no more shares
+        // expect: alice received 1 share for the whole 500 assets, since the remaining 200 are worth less than a share,
+        // and nothing is left to claim
         await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(1n);
         await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(0n);
+        await expect(this.mock.maxMint(this.alice)).to.eventually.equal(0n);
       });
 
-      it('withdraw(maxWithdraw) consumes the shares worth the withdrawn asset', async function () {
+      it('withdraw(maxWithdraw) consumes the whole request', async function () {
         // setup: 1 asset backs 599 shares, which with the virtual share and asset gives (599 + 1) / (1 + 1) = 300
         // shares per asset, and alice has a matured redeem of 500 shares
         await this.token.$_mint(this.mock, 1n);
@@ -555,79 +546,15 @@ describe('ERC7540Delay', function () {
         await expect(this.mock.convertToAssets(500n)).to.eventually.equal(1n);
 
         // action: claim with withdraw(maxWithdraw)
-        await expect(this.mock.connect(this.alice).withdraw(1n, this.alice, this.alice)).to.changeTokenBalance(
-          ethers,
-          this.token,
-          this.alice,
-          1n,
-        );
+        await expect(this.mock.connect(this.alice).withdraw(1n, this.alice, this.alice))
+          .to.emit(this.mock, 'Withdraw')
+          .withArgs(this.alice, this.alice, this.alice, 1n, 500n);
 
-        // expect: alice received 1 asset for 300 shares, and the remaining 200 stay in the request
+        // expect: alice received 1 asset for the whole 500 shares, since the remaining 200 are worth less than an asset,
+        // and nothing is left to claim
         await expect(this.token.balanceOf(this.alice)).to.eventually.equal(1n);
-        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(200n);
+        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(0n);
         await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(0n);
-
-        // action: claim the remaining 200 shares with redeem(maxRedeem)
-        await expect(this.mock.connect(this.alice).redeem(200n, this.alice, this.alice)).to.changeTokenBalance(
-          ethers,
-          this.token,
-          this.alice,
-          0n,
-        );
-
-        // expect: at the current rate the remaining shares are worth less than an asset, so the claim consumes them and
-        // alice receives no more assets
-        await expect(this.token.balanceOf(this.alice)).to.eventually.equal(1n);
-        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(0n);
-      });
-
-      it('the remainder of a mint(maxMint) claim gets a share once the rate improves', async function () {
-        // setup: same as above, and alice claims 1 share for 300 assets, leaving 200 in the request
-        await this.token.$_mint(this.mock, 599n);
-        await this.mock.$_mint(this.bob, 1n);
-        await this.token.$_mint(this.alice, 500n);
-        await this.token.connect(this.alice).approve(this.mock, ethers.MaxUint256);
-        await this.mock.connect(this.alice).requestDeposit(500n, this.alice, this.alice);
-        await time.increaseBy.timestamp(delay);
-        await this.mock.connect(this.alice).mint(1n, this.alice, ethers.Typed.address(this.alice));
-        await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(200n);
-
-        // setup: 2 more shares are minted to bob, which gives (899 + 1) / (4 + 1) = 180 assets per share
-        await this.mock.$_mint(this.bob, 2n);
-        await expect(this.mock.convertToShares(200n)).to.eventually.equal(1n);
-
-        // action: claim the remaining 200 assets with deposit(maxDeposit)
-        await expect(
-          this.mock.connect(this.alice).deposit(200n, this.alice, ethers.Typed.address(this.alice)),
-        ).to.changeTokenBalance(ethers, this.mock, this.alice, 1n);
-
-        // expect: nothing is left to claim
-        await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(0n);
-      });
-
-      it('the remainder of a withdraw(maxWithdraw) claim gets an asset once the rate improves', async function () {
-        // setup: same as above, and alice claims 1 asset for 300 shares, leaving 200 in the request
-        await this.token.$_mint(this.mock, 1n);
-        await this.mock.$_mint(this.alice, 599n);
-        await this.mock.connect(this.alice).requestRedeem(500n, this.alice, this.alice);
-        await time.increaseBy.timestamp(delay);
-        await this.mock.connect(this.alice).withdraw(1n, this.alice, this.alice);
-        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(200n);
-
-        // setup: 1 asset is added to the vault, which gives (299 + 1) / (1 + 1) = 150 shares per asset
-        await this.token.$_mint(this.mock, 1n);
-        await expect(this.mock.convertToAssets(200n)).to.eventually.equal(1n);
-
-        // action: claim the remaining 200 shares with redeem(maxRedeem)
-        await expect(this.mock.connect(this.alice).redeem(200n, this.alice, this.alice)).to.changeTokenBalance(
-          ethers,
-          this.token,
-          this.alice,
-          1n,
-        );
-
-        // expect: nothing is left to claim
-        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(0n);
       });
     });
 
