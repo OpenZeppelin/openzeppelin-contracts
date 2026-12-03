@@ -43,12 +43,28 @@ jobs:
       - name: Read PR number
         if: steps.download.outcome == 'success'
         id: pr_number
-        # pr-number.txt comes from a run that executed untrusted PR code: keep digits
-        # only, so it cannot inject extra lines into GITHUB_OUTPUT.
-        run: echo "number=$(head -c 16 pr-number.txt | tr -dc '0-9')" >> "$GITHUB_OUTPUT"
+        # pr-number.txt comes from a run that executed untrusted PR code, so it can hold any
+        # number. Keep digits only, so it cannot inject extra lines into GITHUB_OUTPUT, and only
+        # accept it if that PR's head is the commit the run tested. (workflow_run.pull_requests
+        # cannot be used instead: it is empty for PRs from forks.) A legitimate mismatch happens
+        # when the PR was pushed to after the run: skip, the newer run will post its own comparison.
+        run: |
+          number=$(head -c 16 pr-number.txt | tr -dc '0-9')
+          if [ -n "$number" ]; then
+            head=$(gh pr view "$number" --repo "$REPO" --json headRefOid --jq .headRefOid) || true
+          fi
+          if [ "$head" = "$HEAD_SHA" ]; then
+            echo "number=$number" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not commenting: head of PR #$number ('$head') is not the tested commit ($HEAD_SHA)"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
 
       - name: Read comparison
-        if: steps.download.outcome == 'success'
+        if: steps.pr_number.outputs.number
         id: gas_report
         run: |
           if [ -f gas-report.md ] && [ -s gas-report.md ]; then
@@ -65,7 +81,7 @@ jobs:
           fi
 
       - name: Comment comparison
-        if: steps.download.outcome == 'success'
+        if: steps.pr_number.outputs.number
         uses: step-security/sticky-pull-request-comment@v3
         with:
           header: gas-comparison
