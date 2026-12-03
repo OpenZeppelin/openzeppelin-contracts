@@ -35,24 +35,22 @@ const awaitAsyncMatchers = {
       // Walk up the `expect(...).a.b(...).c` chain, looking for an async matcher.
       let isAsync = false;
       let top = node;
-      for (;;) {
-        const parent = top.parent;
-        if (parent.type === 'MemberExpression' && parent.object === top) {
-          isAsync ||= ASYNC_MATCHERS.has(parent.property.name);
-        } else if (!(parent.type === 'CallExpression' && parent.callee === top)) {
-          break;
-        }
-        top = parent;
+      while (
+        (top.parent.type === 'MemberExpression' && top.parent.object === top) ||
+        (top.parent.type === 'CallExpression' && top.parent.callee === top)
+      ) {
+        top = top.parent;
+        isAsync ||= top.type === 'MemberExpression' && ASYNC_MATCHERS.has(top.property.name);
       }
       // The promise is dropped if the chain is a statement, or the body of an arrow passed to `forEach`.
-      const parent = top.parent;
-      const dropped =
-        parent.type === 'ExpressionStatement' ||
-        (parent.type === 'ArrowFunctionExpression' &&
-          parent.body === top &&
-          parent.parent.type === 'CallExpression' &&
-          parent.parent.callee.property?.name === 'forEach');
-      if (isAsync && dropped) {
+      if (
+        isAsync &&
+        (top.parent.type === 'ExpressionStatement' ||
+          (top.parent.type === 'ArrowFunctionExpression' &&
+            top.parent.body === top &&
+            top.parent.parent.type === 'CallExpression' &&
+            top.parent.parent.callee.property?.name === 'forEach'))
+      ) {
         context.report({ node: top, messageId: 'missingAwait' });
       }
     },
