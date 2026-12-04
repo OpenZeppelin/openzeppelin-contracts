@@ -10,6 +10,15 @@ import {ERC20} from "../ERC20.sol";
 /**
  * @dev ERC20 extension that implements the standard token interface according to
  * https://eips.ethereum.org/EIPS/eip-7802[ERC-7802].
+ *
+ * WARNING: Tokens sent to another chain are burned on this chain, and tokens received from another chain are minted.
+ * As a consequence, {totalSupply} only tracks the tokens that currently exist on this chain; tokens that live on
+ * other chains are not part of it. This breaks the accounting of vaults that derive an exchange rate from the
+ * assets they hold relative to the total supply of their shares, such as {ERC4626} and {ERC7540} vaults: moving shares
+ * out of the vault's chain would decrease the supply without changing the assets, and inflate the exchange rate.
+ * Such vaults should not use this extension for their shares, and should instead rely on an "escrow" bridge (such as
+ * {BridgeERC20}) that locks shares on the home chain, so that the total supply on the home chain reflects all the
+ * shares in existence.
  */
 abstract contract ERC20Bridgeable is ERC20, ERC165, IERC7802 {
     /// @dev Modifier to restrict access to the token bridge.
