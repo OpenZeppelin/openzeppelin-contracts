@@ -17,6 +17,13 @@ import {ERC20} from "../ERC20.sol";
  * NOTE: When this extension is used along with the {ERC20Capped} or {ERC20Votes} extensions,
  * {maxFlashLoan} will not correctly reflect the maximum that can be flash minted. We recommend
  * overriding {maxFlashLoan} so that it correctly reflects the supply cap.
+ *
+ * WARNING: Flash loans are minted at the beginning of {flashLoan} and burned at the end. During the
+ * {IERC3156FlashBorrower-onFlashLoan} callback, {totalSupply} is therefore inflated by the loaned amount. This breaks
+ * the accounting of vaults that derive an exchange rate from the assets they hold relative to the total supply of
+ * their shares, such as {ERC4626} and {ERC7540} vaults: a borrower could flash mint shares to deflate the share price,
+ * deposit assets at that rate to receive an excessive number of shares, and repay the loan, effectively draining the
+ * vault. This extension should not be used on the shares of such vaults.
  */
 abstract contract ERC20FlashMint is ERC20, IERC3156FlashLender {
     bytes32 private constant RETURN_VALUE = keccak256("ERC3156FlashBorrower.onFlashLoan");
