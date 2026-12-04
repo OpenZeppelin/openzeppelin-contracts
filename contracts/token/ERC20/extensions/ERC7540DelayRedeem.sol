@@ -34,10 +34,9 @@ import {ERC7540} from "./ERC7540.sol";
  * and {_asyncMaxWithdraw} (or {maxWithdraw}) to limit {withdraw}. The two limits are independent: capping only one
  * of them leaves the other claim function uncapped. Such overrides MUST only restrict the limit, never return more
  * than the parent implementation: a larger limit lets a controller claim assets for shares it never requested to
- * redeem. {withdraw} consumes the shares worth the withdrawn assets at the current rate (rounded up), so a
- * remainder worth less than one asset may stay in the request after withdrawing the full {maxWithdraw}. Claiming
- * that remainder with {redeem} at the same rate yields no assets: it only has value if the rate moves in the
- * controller's favor first.
+ * redeem. {withdraw} consumes the shares worth the withdrawn assets at the current rate (rounded up), except when
+ * it withdraws all the assets the claimable shares are worth: it then consumes all of them, so no remainder worth
+ * less than one asset stays in the request.
  *
  * NOTE: This module does not support temporary share custody through {_redeemShareDestination}. The constructor
  * tries to enforce that property, but the check runs once at construction and only sees the value
@@ -116,9 +115,14 @@ abstract contract ERC7540DelayRedeem is ERC7540, IERC6372 {
 
     /**
      * @dev Consumes the shares worth `assets` at the current rate (rounded up) from claimable redeems and returns them.
+     * If `assets` is all the claimable redeems are worth, consumes all of them instead.
      */
     function _consumeClaimableWithdraw(uint256 assets, address controller) internal virtual override returns (uint256) {
-        uint256 shares = _convertToShares(assets, Math.Rounding.Ceil);
+        uint256 claimable = _readyRedeemAt(controller, clock());
+        uint256 shares =
+            assets == _convertToAssets(claimable, Math.Rounding.Floor)
+                ? claimable
+                : _convertToShares(assets, Math.Rounding.Ceil);
         _claimedRedeems[controller] += shares;
         return shares;
     }

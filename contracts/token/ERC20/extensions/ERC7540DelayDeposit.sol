@@ -40,9 +40,9 @@ import {ERC7540} from "./ERC7540.sol";
  * and {_asyncMaxMint} (or {maxMint}) to limit {mint}. The two limits are independent: capping only one of them
  * leaves the other claim function uncapped. Such overrides MUST only restrict the limit, never return more than
  * the parent implementation: a larger limit lets a controller claim shares for assets it never deposited.
- * {mint} consumes the assets worth the minted shares at the current rate (rounded up), so a remainder worth less
- * than one share may stay in the request after minting the full {maxMint}. Claiming that remainder with {deposit}
- * at the same rate yields no shares: it only has value if the rate moves in the controller's favor first.
+ * {mint} consumes the assets worth the minted shares at the current rate (rounded up), except when it mints all the
+ * shares the claimable assets are worth: it then consumes all of them, so no remainder worth less than one share
+ * stays in the request.
  *
  * NOTE: This module does not support temporary share custody through {_depositShareOrigin}. The constructor
  * tries to enforce that property, but the check runs once at construction and only sees the value
@@ -130,9 +130,14 @@ abstract contract ERC7540DelayDeposit is ERC7540, IERC6372 {
 
     /**
      * @dev Consumes the assets worth `shares` at the current rate (rounded up) from claimable deposits and returns them.
+     * If `shares` is all the claimable deposits are worth, consumes all of them instead.
      */
     function _consumeClaimableMint(uint256 shares, address controller) internal virtual override returns (uint256) {
-        uint256 assets = _convertToAssets(shares, Math.Rounding.Ceil);
+        uint256 claimable = _readyDepositAt(controller, clock());
+        uint256 assets =
+            shares == _convertToShares(claimable, Math.Rounding.Floor)
+                ? claimable
+                : _convertToAssets(shares, Math.Rounding.Ceil);
         _claimedDeposits[controller] += assets;
         return assets;
     }

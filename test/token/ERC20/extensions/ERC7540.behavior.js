@@ -1,6 +1,5 @@
 import { ethers } from 'ethers';
 import { expect } from 'chai';
-import { Rounding } from '../../../helpers/enums';
 import { batchInBlock } from '../../../helpers/txpool';
 import { interfaceId } from '../../../helpers/methods';
 import { shouldSupportInterfaces } from '../../../utils/introspection/SupportsInterface.behavior';
@@ -715,15 +714,12 @@ function shouldBehaveLikeERC7540Redeem({
 
             const assetsBefore = await this.mock.totalAssets();
             const sharesBefore = await this.mock.$_totalOutstandingShares();
-            // when priced at claim time, withdrawing consumes the shares worth `assets` (rounded up), which may leave
-            // a remainder worth less than one asset claimable
-            const consumed = settleOnFulfill ? shares : await this.mock.$_convertToShares(assets, Rounding.Ceil);
 
             const tx = this.mock.connect(this.controller).withdraw(assets, this.receiver, this.controller);
 
             await expect(tx)
               .to.emit(this.mock, 'Withdraw')
-              .withArgs(this.controller, this.receiver, this.controller, assets, consumed);
+              .withArgs(this.controller, this.receiver, this.controller, assets, shares);
             await expect(tx).to.changeTokenBalances(
               this.ethers,
               this.token,
@@ -732,25 +728,22 @@ function shouldBehaveLikeERC7540Redeem({
             );
 
             await expect(this.mock.pendingRedeemRequest(this.requestId, this.controller)).to.eventually.equal(0n);
-            await expect(this.mock.claimableRedeemRequest(this.requestId, this.controller)).to.eventually.equal(
-              shares - consumed,
-            );
+            await expect(this.mock.claimableRedeemRequest(this.requestId, this.controller)).to.eventually.equal(0n);
             await expect(this.mock.maxWithdraw(this.controller)).to.eventually.equal(0n);
             await expect(this.mock.totalAssets()).to.eventually.equal(
               settleOnFulfill ? assetsBefore : assetsBefore - assets,
             );
             await expect(this.mock.$_totalOutstandingShares()).to.eventually.equal(
-              settleOnFulfill ? sharesBefore : sharesBefore - consumed,
+              settleOnFulfill ? sharesBefore : sharesBefore - shares,
             );
           });
 
           it('operator can trigger withdraw on behalf of controller', async function () {
-            const consumed = settleOnFulfill ? shares : await this.mock.$_convertToShares(assets, Rounding.Ceil);
             const tx = this.mock.connect(this.operator).withdraw(assets, this.receiver, this.controller);
 
             await expect(tx)
               .to.emit(this.mock, 'Withdraw')
-              .withArgs(this.operator, this.receiver, this.controller, assets, consumed);
+              .withArgs(this.operator, this.receiver, this.controller, assets, shares);
             await expect(tx).to.changeTokenBalances(
               this.ethers,
               this.token,
