@@ -1,0 +1,29 @@
+# Configuration for typos (https://github.com/crate-ci/typos), the spell
+# checker used by CI (see .github/workflows/checks.yml). It replaces
+# CodeSpell, which was removed in favour of typos (see issue #5040).
+
+[files]
+extend-exclude = [
+  # Historical release notes quote old (misspelled) identifiers verbatim,
+  # e.g. `hasOverriden` and `espaceJSON`, so they must not be spellchecked.
+  "CHANGELOG.md",
+  # Generated cryptographic test vectors; the contents are random data.
+  "test/utils/cryptography/ecdsa_secp256r1_sha256_p1363_test.json",
+  # Keep CodeSpell's old exclusions for generated and binary files.
+  "package-lock.json",
+  "*.pdf",
+]
+
+[default.extend-words]
+# `mockAB` / `mockBA` are test variable names (order of leaves A and B).
+ba = "ba"
+# Fragment of a Base58 test string, not a word.
+pn = "pn"
+# `mis-values` is a legitimate hyphenated verb.
+mis = "mis"
+# Legitimate computing term, used as a `TrieProof` error name; renaming it
+# would be a breaking change to a public identifier.
+unparseable = "unparseable"
+# Intentional capitalised verbs in the `SimulateCall` docs (`REVERTs` / `RETURNs`).
+rever = "rever"
+retur = "retur"
