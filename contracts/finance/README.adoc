@@ -9,9 +9,13 @@ This directory includes primitives for financial systems:
   be given to this contract, which will release the token to the beneficiary following a given, customizable, vesting
   schedule.
 - {VestingWalletCliff} is an extension of {VestingWallet} that adds a cliff to the vesting schedule.
+- {VestingWalletRevocable} is an extension of {VestingWallet} that allows the owner to revoke the vesting schedule,
+  returning the unvested assets to the owner while the vested assets remain claimable.
 
 == Contracts
 
 {{VestingWallet}}
 
 {{VestingWalletCliff}}
+
+{{VestingWalletRevocable}}
