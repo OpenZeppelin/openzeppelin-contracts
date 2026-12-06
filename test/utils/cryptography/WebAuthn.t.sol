@@ -181,6 +181,105 @@ contract WebAuthnTest is Test {
         assertFalse(_runVerify(seed, challenge, 23, typeIndex, authenticatorData, clientDataJSON, false));
     }
 
+    /// forge-config: default.fuzz.runs = 512
+    function testVerifyTypeIndexEmbedded(bytes memory challenge, uint256 seed) public view {
+        bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
+        // The real `type` field is "webauthn.create", but the expected `"type":"webauthn.get"` bytes
+        // also appear later, inside the `note` value. Pointing `typeIndex` at that embedded copy
+        // must not validate. Note the JSON below is intentionally not well-formed: `verify` matches
+        // raw bytes and never parses the JSON, so an embedded copy at a caller-chosen offset was
+        // enough to pass the type check.
+        string memory head = string.concat(
+            // solhint-disable-next-line quotes
+            '{"type":"webauthn.create","challenge":"',
+            Base64.encodeURL(challenge),
+            // solhint-disable-next-line quotes
+            '","note":"--'
+        );
+        uint256 embeddedTypeIndex = bytes(head).length;
+        // solhint-disable-next-line quotes
+        string memory clientDataJSON = string.concat(head, '"type":"webauthn.get"--"}');
+
+        assertFalse(
+            _runVerify(
+                seed,
+                challenge,
+                // solhint-disable-next-line quotes
+                bytes('{"type":"webauthn.create",').length, // challengeIndex of the real challenge field
+                embeddedTypeIndex,
+                authenticatorData,
+                clientDataJSON,
+                false
+            )
+        );
+    }
+
+    /// forge-config: default.fuzz.runs = 512
+    function testVerifyChallengeIndexEmbedded(bytes memory challenge, uint256 seed) public view {
+        vm.assume(keccak256(challenge) != keccak256(bytes("invalid_challenge")));
+        bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
+        // The real `challenge` field holds a different challenge, but the expected
+        // `"challenge":"<expected>"` bytes also appear later, inside the `note` value.
+        // Pointing `challengeIndex` at that embedded copy must not validate. Note the JSON below
+        // is intentionally not well-formed: `verify` matches raw bytes and never parses the JSON.
+        string memory head = string.concat(
+            // solhint-disable-next-line quotes
+            '{"type":"webauthn.get","challenge":"',
+            Base64.encodeURL(bytes("invalid_challenge")),
+            // solhint-disable-next-line quotes
+            '","note":"--'
+        );
+        uint256 embeddedChallengeIndex = bytes(head).length;
+        // solhint-disable-next-line quotes
+        string memory clientDataJSON = string.concat(head, '"challenge":"', Base64.encodeURL(challenge), '"--"}');
+
+        assertFalse(_runVerify(seed, challenge, embeddedChallengeIndex, 1, authenticatorData, clientDataJSON, false));
+    }
+
+    /// forge-config: default.fuzz.runs = 512
+    function testVerifyTypeIndexDuplicateField(bytes memory challenge, uint256 seed) public view {
+        bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
+        // The real (first) `type` field is "webauthn.create"; a later, properly delimited duplicate
+        // `"type":"webauthn.get"` field must not validate.
+        string memory head = string.concat(
+            // solhint-disable-next-line quotes
+            '{"type":"webauthn.create","challenge":"',
+            Base64.encodeURL(challenge),
+            // solhint-disable-next-line quotes
+            '",'
+        );
+        uint256 duplicateTypeIndex = bytes(head).length;
+        // solhint-disable-next-line quotes
+        string memory clientDataJSON = string.concat(head, '"type":"webauthn.get"}');
+
+        assertFalse(
+            _runVerify(
+                seed,
+                challenge,
+                // solhint-disable-next-line quotes
+                bytes('{"type":"webauthn.create",').length, // challengeIndex of the real challenge field
+                duplicateTypeIndex,
+                authenticatorData,
+                clientDataJSON,
+                false
+            )
+        );
+    }
+
+    /// forge-config: default.fuzz.runs = 512
+    function testVerifyReorderedFields(bytes memory challenge, uint256 seed) public view {
+        bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
+        // Fields in a different order are still valid: the checks must interpret the actual fields,
+        // not assume a fixed layout.
+        // solhint-disable-next-line quotes
+        string memory head = string.concat('{"challenge":"', Base64.encodeURL(challenge), '",');
+        uint256 typeIndex = bytes(head).length;
+        // solhint-disable-next-line quotes
+        string memory clientDataJSON = string.concat(head, '"type":"webauthn.get"}');
+
+        assertTrue(_runVerify(seed, challenge, 1, typeIndex, authenticatorData, clientDataJSON, false));
+    }
+
     function _runVerify(
         uint256 seed,
         bytes memory challenge,
