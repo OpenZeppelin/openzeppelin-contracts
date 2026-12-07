@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts (last updated v5.3.0) (utils/Calldata.sol)
+// OpenZeppelin Contracts (last updated v5.8.0-rc.0) (utils/Calldata.sol)
 // This file was procedurally generated from scripts/generate/templates/Calldata.sol.eta.
 
 pragma solidity ^0.8.20;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// OpenZeppelin Contracts (last updated v5.8.0-rc.0) (utils/IPausable.sol)
 
 pragma solidity >=0.4.16;
 
