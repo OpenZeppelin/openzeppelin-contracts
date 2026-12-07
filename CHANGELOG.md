@@ -12,6 +12,10 @@
 - `MessageHashUtils`: Replaced custom error `ERC5267ExtensionsNotSupported` with `ERC5267UnsupportedFields`. ([#6780](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6780))
 - `PaymasterERC20`: Pass the selected `token` to the `_minTokensPerNative` hook so multi-token paymasters can set a per-token minimum. The hook signature changes from `_minTokensPerNative()` to `_minTokensPerNative(IERC20 token)`; overrides must adopt the new signature. ([#6831](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6831))
 
+### Deprecations
+
+- `Context`, `ERC2771Context`, `ERC2771Forwarder`: Deprecate and schedule for removal in v6.0. ([#6785](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6785))
+
 ### Changes by category
 
 #### Access control
@@ -77,7 +81,6 @@
 - `Base64` and `Base58`: Add `tryDecode`, a variant of `decode` that returns a `bool success` flag instead of reverting when the input contains a character outside the alphabet. ([#6757](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6757))
 - `BlockHeader`: Add `getSlotNumber` to read the slot number field introduced in Amsterdam. ([#6833](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6833))
 - `Calldata`: Add `emptyAddressArray`, `emptyBooleanArray`, `emptyBytes32Array`, `emptyUint256Array`, `emptyInt256Array`, `emptyStringArray` and `emptyBytesArray` functions that return an empty calldata array. ([#6820](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6820))
-- `Context`, `ERC2771Context`, `ERC2771Forwarder`: Deprecate and schedule for removal in v6.0. ([#6785](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6785))
 - `EnumerableSet` and `EnumerableMap`: Add a `removeAt(index)` function that removes an entry by its enumeration index. ([#6691](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6691))
 - `InteroperableAddress`: Add `isValidAddressLength` and `isValidAddressLengthCalldata` to check that an address, or an address length, matches the expected length for its chain type (20 bytes for EVM, 32 bytes for Solana, non-empty otherwise). ([#6789](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6789))
 - `InteroperableAddress`: Add an optional `failOnExtraBytes` parameter to all parsing functions. If enabled, the parsing will reject any input that contains extra bytes. ([#6481](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6481))
