@@ -32,8 +32,8 @@
 
 #### Crosschain
 
-- `CrosschainRemoteExecutor`: Validate in `_setup` that the controller is a well-formed ERC-7930 (version 1) interoperable address with an address of the length expected for its chain type and no trailing bytes. ([#6693](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6693))
 - `CrosschainLinked`: `_setLink` reverts with `InteroperableAddressParsingError` when the counterpart's address is empty or has an invalid length for its chain type. ([#6789](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6789))
+- `CrosschainRemoteExecutor`: Validate in `_setup` that the controller is a well-formed ERC-7930 (version 1) interoperable address with an address of the length expected for its chain type and no trailing bytes. ([#6693](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6693))
 - `CrosschainRemoteExecutorUpgradeable`: Add a public `initialize` function to the upgradeable variant, which was previously transpiled with an internal initializer only. ([#6702](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6702))
 
 #### Finance
