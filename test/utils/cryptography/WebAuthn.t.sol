@@ -301,11 +301,12 @@ contract WebAuthnTest is Test {
         bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
         // All four RFC 8259 whitespace characters (space, tab, CR, LF) are accepted around the
         // fields, in both positions.
-        // solhint-disable-next-line quotes
         string memory head = string.concat(
+            // solhint-disable-next-line quotes
             '{\n\t"type":"webauthn.get"\r\n,\t"challenge":"',
             Base64.encodeURL(challenge)
         );
+        // solhint-disable-next-line quotes
         uint256 challengeIndex = bytes('{\n\t"type":"webauthn.get"\r\n,\t').length;
         // solhint-disable-next-line quotes
         string memory clientDataJSON = string.concat(head, '"\n}');
