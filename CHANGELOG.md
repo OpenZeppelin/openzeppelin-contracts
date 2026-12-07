@@ -47,12 +47,13 @@
 #### Interfaces
 
 - `IERC6093`: Remove the `draft-` prefix from the interface file name since ERC-6093 is finalized. Imports must be updated from `interfaces/draft-IERC6093.sol` to `interfaces/IERC6093.sol`. ([#6744](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6744))
+- `IERC7540`, `IERC7575`: Add the ERC-7540 and ERC-7575 interfaces. ([#6847](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6847))
 - `IERC7786`: Remove the `draft-` prefix from the interface file name since ERC-7786 is finalized. Imports must be updated from `interfaces/draft-IERC7786.sol` to `interfaces/IERC7786.sol`. ([#6745](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6745))
 
 #### Tokens
 
 ##### Vaults
-- `IERC7540`, `IERC7575`: Add the ERC-7540 and ERC-7575 interfaces. ([#6847](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6847))
+
 - `ERC7540`: Add an ERC-7540 asynchronous tokenized vault with request-based deposit and redeem flows, configured per side by a fulfillment strategy. ([#6847](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6847))
 - Add the `ERC7540AdminDeposit`, `ERC7540AdminRedeem`, `ERC7540DelayDeposit`, `ERC7540DelayRedeem`, `ERC7540EpochDeposit`, `ERC7540EpochRedeem`, `ERC7540SyncDeposit` and `ERC7540SyncRedeem` fulfillment strategies for `ERC7540` vaults. ([#6847](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6847))
 - `ERC7535`: Add an `ERC4626` extension implementing the ERC-7535 native asset tokenized vault. ([#6624](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6624))
