@@ -37,7 +37,7 @@
 - `PaymasterERC20Guarantor`: Treat a user operation whose guarantor is its own sender as not guaranteed. ([#6790](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6790))
 - `PaymasterSigner`: For EIP-7702 senders, the signable digest now binds the effective delegate (from `sender.code`) instead of the raw `0x7702` marker, matching the `IEntryPoint`'s `userOpHash`. Sponsorship signers must be updated in lockstep or existing flows break silently; see the paymasters guide. ([#6673](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6673))
 
-#### Crosschain
+#### Cross-chain
 
 - `CrosschainLinked`: `_setLink` reverts with `InteroperableAddressParsingError` when the counterpart's address is empty or has an invalid length for its chain type. ([#6789](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6789))
 - `CrosschainRemoteExecutor`: Validate in `_setup` that the controller is a well-formed ERC-7930 (version 1) interoperable address with an address of the length expected for its chain type and no trailing bytes. ([#6693](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6693))
