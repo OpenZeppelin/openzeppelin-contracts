@@ -18,7 +18,7 @@
 
 ### Changes by category
 
-#### Access control
+#### Access
 
 - `AccessManager`: Store the execution identifier used by `execute` in transient storage. ([#6787](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6787))
 
