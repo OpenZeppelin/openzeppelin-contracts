@@ -188,7 +188,8 @@ library WebAuthn {
      * @dev Returns true if `index` points at the first occurrence of the JSON field starting with
      * `fieldPrefix` (e.g. `"type":"`) in `json`, and the field — `valueLength` bytes starting at
      * `index` — is delimited as an object field, i.e. preceded by `{` or `,` and followed by `,` or
-     * `}`.
+     * `}`. Insignificant whitespace as defined by RFC 8259 (space, tab, CR, LF) is allowed on
+     * both sides of the field, between the delimiters and the field.
      *
      * Verification interprets the signed `clientDataJSON` through caller-provided indices. Without
      * this check, an index could point at an arbitrary copy of the expected bytes embedded
@@ -204,14 +205,33 @@ library WebAuthn {
         uint256 valueLength
     ) private pure returns (bool) {
         uint256 end = Math.saturatingAdd(index, valueLength);
-        // The field must be preceded by `{` or `,` and followed by `,` or `}`.
+        // The field must be preceded by `{` or `,` and followed by `,` or `}`, allowing
+        // RFC 8259 insignificant whitespace between the delimiters and the field.
         if (index == 0 || end >= json.length) return false;
-        bytes1 before = json[index - 1];
+        uint256 beforePos = index;
+        while (beforePos > 0 && _isJSONWhitespace(json[beforePos - 1])) {
+            --beforePos;
+        }
+        if (beforePos == 0) return false;
+        bytes1 before = json[beforePos - 1];
         if (before != 0x7b && before != 0x2c) return false; // "{" or ","
-        bytes1 following = json[end];
+        uint256 afterPos = end;
+        while (afterPos < json.length && _isJSONWhitespace(json[afterPos])) {
+            ++afterPos;
+        }
+        if (afterPos >= json.length) return false;
+        bytes1 following = json[afterPos];
         if (following != 0x2c && following != 0x7d) return false; // "," or "}"
         // The field must be the first occurrence of its name in the JSON.
         return _hasNoEarlierOccurrence(json, fieldPrefix, index);
+    }
+
+    /**
+     * @dev Returns true if `b` is insignificant whitespace as defined by RFC 8259: space, tab,
+     * carriage return or line feed.
+     */
+    function _isJSONWhitespace(bytes1 b) private pure returns (bool) {
+        return b == 0x20 || b == 0x09 || b == 0x0a || b == 0x0d; // " ", "\t", "\n", "\r"
     }
 
     /**

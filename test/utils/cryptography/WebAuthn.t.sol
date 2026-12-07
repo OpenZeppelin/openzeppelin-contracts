@@ -280,6 +280,100 @@ contract WebAuthnTest is Test {
         assertTrue(_runVerify(seed, challenge, 1, typeIndex, authenticatorData, clientDataJSON, false));
     }
 
+    /// forge-config: default.fuzz.runs = 512
+    function testVerifyWhitespaceSeparatedFields(bytes memory challenge, uint256 seed) public view {
+        bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
+        // RFC 8259 insignificant whitespace around the fields must not break verification: the
+        // type field is preceded by a space after `{` and followed by a space before `,`, and
+        // the challenge field is preceded by a space after `,` and followed by a space before `}`.
+        // solhint-disable-next-line quotes
+        string memory head = string.concat('{ "type":"webauthn.get" , "challenge":"', Base64.encodeURL(challenge));
+        // solhint-disable-next-line quotes
+        uint256 challengeIndex = bytes('{ "type":"webauthn.get" , ').length;
+        // solhint-disable-next-line quotes
+        string memory clientDataJSON = string.concat(head, '" }');
+
+        assertTrue(_runVerify(seed, challenge, challengeIndex, 2, authenticatorData, clientDataJSON, false));
+    }
+
+    /// forge-config: default.fuzz.runs = 512
+    function testVerifyWhitespaceTabsAndNewlines(bytes memory challenge, uint256 seed) public view {
+        bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
+        // All four RFC 8259 whitespace characters (space, tab, CR, LF) are accepted around the
+        // fields, in both positions.
+        // solhint-disable-next-line quotes
+        string memory head = string.concat(
+            '{\n\t"type":"webauthn.get"\r\n,\t"challenge":"',
+            Base64.encodeURL(challenge)
+        );
+        uint256 challengeIndex = bytes('{\n\t"type":"webauthn.get"\r\n,\t').length;
+        // solhint-disable-next-line quotes
+        string memory clientDataJSON = string.concat(head, '"\n}');
+
+        assertTrue(_runVerify(seed, challenge, challengeIndex, 3, authenticatorData, clientDataJSON, false));
+    }
+
+    /// forge-config: default.fuzz.runs = 512
+    function testVerifyTypeIndexEmbeddedWithWhitespace(bytes memory challenge, uint256 seed) public view {
+        bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
+        // Whitespace must not turn an embedded copy into a valid field: the expected
+        // `"type":"webauthn.get"` bytes appear inside the `note` value, preceded by a space whose
+        // preceding character is `-`, not a `{` or `,` delimiter.
+        string memory head = string.concat(
+            // solhint-disable-next-line quotes
+            '{"type":"webauthn.create","challenge":"',
+            Base64.encodeURL(challenge),
+            // solhint-disable-next-line quotes
+            '","note":"-- '
+        );
+        uint256 embeddedTypeIndex = bytes(head).length;
+        // solhint-disable-next-line quotes
+        string memory clientDataJSON = string.concat(head, '"type":"webauthn.get"--"}');
+
+        assertFalse(
+            _runVerify(
+                seed,
+                challenge,
+                // solhint-disable-next-line quotes
+                bytes('{"type":"webauthn.create",').length, // challengeIndex of the real challenge field
+                embeddedTypeIndex,
+                authenticatorData,
+                clientDataJSON,
+                false
+            )
+        );
+    }
+
+    /// forge-config: default.fuzz.runs = 512
+    function testVerifyTypeIndexDuplicateFieldWithWhitespace(bytes memory challenge, uint256 seed) public view {
+        bytes memory authenticatorData = _encodeAuthenticatorData(WebAuthn.AUTH_DATA_FLAGS_UP);
+        // A later, properly delimited duplicate `"type":"webauthn.get"` field must still not
+        // validate, even when whitespace separates it from its preceding `,` delimiter.
+        string memory head = string.concat(
+            // solhint-disable-next-line quotes
+            '{"type":"webauthn.create" , "challenge":"',
+            Base64.encodeURL(challenge),
+            // solhint-disable-next-line quotes
+            '" , '
+        );
+        uint256 duplicateTypeIndex = bytes(head).length;
+        // solhint-disable-next-line quotes
+        string memory clientDataJSON = string.concat(head, '"type":"webauthn.get" }');
+
+        assertFalse(
+            _runVerify(
+                seed,
+                challenge,
+                // solhint-disable-next-line quotes
+                bytes('{"type":"webauthn.create" , ').length, // challengeIndex of the real challenge field
+                duplicateTypeIndex,
+                authenticatorData,
+                clientDataJSON,
+                false
+            )
+        );
+    }
+
     function _runVerify(
         uint256 seed,
         bytes memory challenge,
