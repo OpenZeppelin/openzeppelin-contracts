@@ -54,9 +54,9 @@
 
 ##### Vaults
 
+- `ERC7535`: Add an `ERC4626` extension implementing the ERC-7535 native asset tokenized vault. ([#6624](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6624))
 - `ERC7540`: Add an ERC-7540 asynchronous tokenized vault with request-based deposit and redeem flows, configured per side by a fulfillment strategy. ([#6847](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6847))
 - Add the `ERC7540AdminDeposit`, `ERC7540AdminRedeem`, `ERC7540DelayDeposit`, `ERC7540DelayRedeem`, `ERC7540EpochDeposit`, `ERC7540EpochRedeem`, `ERC7540SyncDeposit` and `ERC7540SyncRedeem` fulfillment strategies for `ERC7540` vaults. ([#6847](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6847))
-- `ERC7535`: Add an `ERC4626` extension implementing the ERC-7535 native asset tokenized vault. ([#6624](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6624))
 
 ##### Other
 
