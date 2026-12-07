@@ -119,3 +119,7 @@ OpenZeppelin Contracts is released under the [MIT License](LICENSE).
 ## Legal
 
 Your use of this Project is governed by the terms found at www.openzeppelin.com/tos (the "Terms").
+
+## Related MCP resources
+
+- [ECB FX Rates Frankfurter MCP](https://mcpstamp.com/free-servers/ecb-fx-rates-frankfurter-mcp/) provides zero-key European Central Bank reference exchange rates and historical FX series.
