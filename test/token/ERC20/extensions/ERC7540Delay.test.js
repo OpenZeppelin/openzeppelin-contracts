@@ -274,4 +274,368 @@ describe('ERC7540Delay', function () {
       await expect(this.mock.maxDeposit(this.user)).to.eventually.equal(0n);
     });
   });
+
+  describe('capped claims', function () {
+    const cap = 400n;
+    const amount = 1000n;
+
+    before(async function () {
+      [this.alice, this.bob] = await ethers.getSigners();
+      this.forAllUser = (fn, users = [this.alice, this.bob]) => Promise.all(users.map(user => fn(user)));
+    });
+
+    // claims `getMax()` with `claim` until nothing is left, checking that each claim stays within `limit`
+    async function claimAll(getMax, claim, limit = cap) {
+      for (let max = await getMax(); max > 0n; max = await getMax()) {
+        expect(max).to.be.lte(limit);
+        await claim(max);
+      }
+    }
+
+    // alice and bob claim their deposits (in capped steps), then alice requests to redeem all her shares and waits for it to mature
+    async function claimDepositsAndRequestRedeem() {
+      await this.forAllUser(user =>
+        claimAll(
+          () => this.mock.maxDeposit(user),
+          max => this.mock.connect(user).deposit(max, user, ethers.Typed.address(user)),
+        ),
+      );
+      await expect(this.token.balanceOf(this.alice)).to.eventually.equal(0n);
+      await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(amount);
+
+      await this.mock.connect(this.alice).requestRedeem(amount, this.alice, this.alice);
+      await time.increaseBy.timestamp(delay);
+    }
+
+    // `capAllLimits`: whether the cap also applies to maxMint and maxWithdraw (the other mocks only cap maxDeposit and maxRedeem)
+    for (const { title, contract, capAllLimits } of [
+      { title: 'through the async hooks', contract: '$ERC7540DelayCappedHooksMock', capAllLimits: true },
+      {
+        title: 'through the deposit and redeem hooks only',
+        contract: '$ERC7540DelayCappedDepositRedeemHooksMock',
+        capAllLimits: false,
+      },
+      { title: 'through the public views', contract: '$ERC7540DelayCappedViewsMock', capAllLimits: false },
+    ]) {
+      describe(title, function () {
+        beforeEach(async function () {
+          this.mock = await ethers.deployContract(contract, [name, symbol, this.token]);
+          await this.forAllUser(async user => {
+            await this.token.$_mint(user, amount);
+            await this.token.connect(user).approve(this.mock, ethers.MaxUint256);
+            await this.mock.connect(user).requestDeposit(amount, user, user);
+          });
+          await time.increaseBy.timestamp(delay);
+        });
+
+        it('deposit(maxDeposit) respects the deposit cap', async function () {
+          // check: maxDeposit is capped, and depositing above it reverts
+          await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(cap);
+          await expect(this.mock.connect(this.alice).deposit(cap + 1n, this.alice, ethers.Typed.address(this.alice)))
+            .to.be.revertedWithCustomError(this.mock, 'ERC4626ExceededMaxDeposit')
+            .withArgs(this.alice, cap + 1n, cap);
+
+          // action: claim with deposit(maxDeposit) until nothing is left, each call staying within the cap
+          await claimAll(
+            () => this.mock.maxDeposit(this.alice),
+            max => this.mock.connect(this.alice).deposit(max, this.alice, ethers.Typed.address(this.alice)),
+          );
+
+          // expect: alice received exactly her entitlement
+          await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(amount);
+        });
+
+        capAllLimits
+          ? it('mint(maxMint) respects the deposit cap', async function () {
+              // check: maxMint is capped, and minting above it reverts
+              await expect(this.mock.maxMint(this.alice)).to.eventually.equal(cap);
+              await expect(this.mock.connect(this.alice).mint(cap + 1n, this.alice, ethers.Typed.address(this.alice)))
+                .to.be.revertedWithCustomError(this.mock, 'ERC4626ExceededMaxMint')
+                .withArgs(this.alice, cap + 1n, cap);
+
+              // action: claim with mint(maxMint) until nothing is left, each call staying within the cap
+              await claimAll(
+                () => this.mock.maxMint(this.alice),
+                max => this.mock.connect(this.alice).mint(max, this.alice, ethers.Typed.address(this.alice)),
+              );
+
+              // expect: alice received exactly her entitlement
+              await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(amount);
+            })
+          : it('mint(maxMint) is not capped and consumes the full claim', async function () {
+              // check: maxDeposit is capped, but maxMint is not
+              await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(cap);
+              await expect(this.mock.maxMint(this.alice)).to.eventually.equal(amount);
+
+              // action: claim everything in a single mint(maxMint)
+              await this.mock.connect(this.alice).mint(amount, this.alice, ethers.Typed.address(this.alice));
+
+              // expect: alice received exactly her entitlement, and nothing is left to claim
+              await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(amount);
+              await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(0n);
+              await expect(this.mock.maxMint(this.alice)).to.eventually.equal(0n);
+            });
+
+        capAllLimits
+          ? it('withdraw(maxWithdraw) respects the redeem cap', async function () {
+              await claimDepositsAndRequestRedeem.call(this);
+
+              // check: maxWithdraw is capped, and withdrawing above it reverts
+              await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(cap);
+              await expect(this.mock.connect(this.alice).withdraw(cap + 1n, this.alice, this.alice))
+                .to.be.revertedWithCustomError(this.mock, 'ERC4626ExceededMaxWithdraw')
+                .withArgs(this.alice, cap + 1n, cap);
+
+              // action: claim with withdraw(maxWithdraw) until nothing is left, each call staying within the cap
+              await claimAll(
+                () => this.mock.maxWithdraw(this.alice),
+                max => this.mock.connect(this.alice).withdraw(max, this.alice, this.alice),
+              );
+
+              // expect: alice received exactly her entitlement, and bob's position is untouched
+              await expect(this.token.balanceOf(this.alice)).to.eventually.equal(amount);
+              await expect(this.mock.convertToAssets(this.mock.balanceOf(this.bob))).to.eventually.equal(amount);
+            })
+          : it('withdraw(maxWithdraw) is not capped and consumes the full claim', async function () {
+              await claimDepositsAndRequestRedeem.call(this);
+
+              // check: maxRedeem is capped, but maxWithdraw is not
+              await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(cap);
+              await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(amount);
+
+              // action: claim everything in a single withdraw(maxWithdraw)
+              await this.mock.connect(this.alice).withdraw(amount, this.alice, this.alice);
+
+              // expect: alice received exactly her entitlement, nothing is left to claim, and bob's position is untouched
+              await expect(this.token.balanceOf(this.alice)).to.eventually.equal(amount);
+              await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(0n);
+              await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(0n);
+              await expect(this.mock.convertToAssets(this.mock.balanceOf(this.bob))).to.eventually.equal(amount);
+            });
+
+        it('redeem(maxRedeem) respects the redeem cap', async function () {
+          await claimDepositsAndRequestRedeem.call(this);
+
+          // check: maxRedeem is capped, and redeeming above it reverts
+          await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(cap);
+          await expect(this.mock.connect(this.alice).redeem(cap + 1n, this.alice, this.alice))
+            .to.be.revertedWithCustomError(this.mock, 'ERC4626ExceededMaxRedeem')
+            .withArgs(this.alice, cap + 1n, cap);
+
+          // action: claim with redeem(maxRedeem) until nothing is left, each call staying within the cap
+          await claimAll(
+            () => this.mock.maxRedeem(this.alice),
+            max => this.mock.connect(this.alice).redeem(max, this.alice, this.alice),
+          );
+
+          // expect: alice received exactly her entitlement, and bob's position is untouched
+          await expect(this.token.balanceOf(this.alice)).to.eventually.equal(amount);
+          await expect(this.mock.convertToAssets(this.mock.balanceOf(this.bob))).to.eventually.equal(amount);
+        });
+      });
+    }
+
+    // at an effective rate of 2 units per share (or per asset), the same cap (400) on both limits of a pair is not
+    // proportional, so the share and asset limits differ in value
+    describe('when the rate is not 1:1', function () {
+      beforeEach(async function () {
+        this.mock = await ethers.deployContract('$ERC7540DelayCappedHooksMock', [name, symbol, this.token]);
+      });
+
+      it('mint(maxMint) consumes the assets worth the minted shares', async function () {
+        // setup: 1999 assets back 999 shares held by bob, which with the virtual share and asset gives
+        // (1999 + 1) / (999 + 1) = 2 assets per share, and alice has a matured deposit of 1000 assets
+        await this.token.$_mint(this.mock, 1999n);
+        await this.mock.$_mint(this.bob, 999n);
+        await this.token.$_mint(this.alice, amount);
+        await this.token.connect(this.alice).approve(this.mock, ethers.MaxUint256);
+        await this.mock.connect(this.alice).requestDeposit(amount, this.alice, this.alice);
+        await time.increaseBy.timestamp(delay);
+        const bobValue = await this.mock.convertToAssets(this.mock.balanceOf(this.bob));
+
+        // check: alice's deposit is worth 500 shares, and both limits are capped at 400 in their own unit
+        await expect(this.mock.convertToShares(amount)).to.eventually.equal(amount / 2n);
+        await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(cap);
+        await expect(this.mock.maxMint(this.alice)).to.eventually.equal(cap);
+
+        // action: claim with mint(maxMint) until nothing is left, each call staying within the cap
+        await claimAll(
+          () => this.mock.maxMint(this.alice),
+          max => this.mock.connect(this.alice).mint(max, this.alice, ethers.Typed.address(this.alice)),
+        );
+
+        // expect: alice received exactly her entitlement, nothing is left to claim, and bob's position is untouched
+        await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(amount / 2n);
+        await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(0n);
+        await expect(this.mock.convertToAssets(this.mock.balanceOf(this.bob))).to.eventually.equal(bobValue);
+      });
+
+      it('withdraw(maxWithdraw) consumes the shares worth the withdrawn assets', async function () {
+        // setup: 599 assets back 1199 shares (1000 held by alice, 199 by bob), which with the virtual share and asset
+        // gives (1199 + 1) / (599 + 1) = 2 shares per asset, and alice has a matured redeem of 1000 shares
+        await this.token.$_mint(this.mock, 599n);
+        await this.mock.$_mint(this.alice, amount);
+        await this.mock.$_mint(this.bob, 199n);
+        await this.mock.connect(this.alice).requestRedeem(amount, this.alice, this.alice);
+        await time.increaseBy.timestamp(delay);
+        const bobValue = await this.mock.convertToAssets(this.mock.balanceOf(this.bob));
+
+        // check: alice's redeem is worth 500 assets, more than the cap, and both limits are capped at 400 in their own
+        // unit
+        await expect(this.mock.convertToAssets(amount)).to.eventually.equal(amount / 2n);
+        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(cap);
+        await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(cap);
+
+        // action: claim with withdraw(maxWithdraw) until nothing is left, each call staying within the cap
+        await claimAll(
+          () => this.mock.maxWithdraw(this.alice),
+          max => this.mock.connect(this.alice).withdraw(max, this.alice, this.alice),
+        );
+
+        // expect: alice received exactly her entitlement, nothing is left to claim, and bob's position is untouched
+        await expect(this.token.balanceOf(this.alice)).to.eventually.equal(amount / 2n);
+        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(0n);
+        await expect(this.mock.convertToAssets(this.mock.balanceOf(this.bob))).to.eventually.equal(bobValue);
+      });
+    });
+
+    // at an effective rate of 300 units per share (or per asset), the cap (400) and the full claim (500) round to
+    // the same amount
+    describe('when the cap and the full claim round to the same amount', function () {
+      beforeEach(async function () {
+        this.mock = await ethers.deployContract('$ERC7540DelayCappedHooksMock', [name, symbol, this.token]);
+      });
+
+      it('mint(maxMint) consumes the whole request', async function () {
+        // setup: 599 assets back 1 share, which with the virtual share and asset gives (599 + 1) / (1 + 1) = 300
+        // assets per share, and alice has a matured deposit of 500 assets
+        await this.token.$_mint(this.mock, 599n);
+        await this.mock.$_mint(this.bob, 1n);
+        await this.token.$_mint(this.alice, 500n);
+        await this.token.connect(this.alice).approve(this.mock, ethers.MaxUint256);
+        await this.mock.connect(this.alice).requestDeposit(500n, this.alice, this.alice);
+        await time.increaseBy.timestamp(delay);
+
+        // check: both the capped (400) and the full (500) claims are worth 1 share
+        await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(cap);
+        await expect(this.mock.maxMint(this.alice)).to.eventually.equal(1n);
+        await expect(this.mock.convertToShares(500n)).to.eventually.equal(1n);
+
+        // action: claim with mint(maxMint)
+        await expect(this.mock.connect(this.alice).mint(1n, this.alice, ethers.Typed.address(this.alice)))
+          .to.emit(this.mock, 'Deposit')
+          .withArgs(this.alice, this.alice, 500n, 1n);
+
+        // expect: alice received 1 share for the whole 500 assets, since the remaining 200 are worth less than a share,
+        // and nothing is left to claim
+        await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(1n);
+        await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(0n);
+        await expect(this.mock.maxMint(this.alice)).to.eventually.equal(0n);
+      });
+
+      it('withdraw(maxWithdraw) consumes the whole request', async function () {
+        // setup: 1 asset backs 599 shares, which with the virtual share and asset gives (599 + 1) / (1 + 1) = 300
+        // shares per asset, and alice has a matured redeem of 500 shares
+        await this.token.$_mint(this.mock, 1n);
+        await this.mock.$_mint(this.alice, 599n);
+        await this.mock.connect(this.alice).requestRedeem(500n, this.alice, this.alice);
+        await time.increaseBy.timestamp(delay);
+
+        // check: both the capped (400) and the full (500) claims are worth 1 asset
+        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(cap);
+        await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(1n);
+        await expect(this.mock.convertToAssets(500n)).to.eventually.equal(1n);
+
+        // action: claim with withdraw(maxWithdraw)
+        await expect(this.mock.connect(this.alice).withdraw(1n, this.alice, this.alice))
+          .to.emit(this.mock, 'Withdraw')
+          .withArgs(this.alice, this.alice, this.alice, 1n, 500n);
+
+        // expect: alice received 1 asset for the whole 500 shares, since the remaining 200 are worth less than an asset,
+        // and nothing is left to claim
+        await expect(this.token.balanceOf(this.alice)).to.eventually.equal(1n);
+        await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(0n);
+        await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(0n);
+      });
+    });
+
+    // at an effective rate of 300 units per share (or per asset), a claim below maxMint (maxWithdraw) is worth the
+    // same amount as the cap (400) on the other limit of the pair
+    describe('when a claim below the max rounds to the same amount as the cap', function () {
+      beforeEach(async function () {
+        this.mock = await ethers.deployContract('$ERC7540DelayCappedDepositRedeemHooksMock', [
+          name,
+          symbol,
+          this.token,
+        ]);
+      });
+
+      it('mint consumes the assets worth the minted shares', async function () {
+        // setup: 599 assets back 1 share, which with the virtual share and asset gives (599 + 1) / (1 + 1) = 300
+        // assets per share, and alice has a matured deposit of 1000 assets
+        await this.token.$_mint(this.mock, 599n);
+        await this.mock.$_mint(this.bob, 1n);
+        await this.token.$_mint(this.alice, amount);
+        await this.token.connect(this.alice).approve(this.mock, ethers.MaxUint256);
+        const requestId = await this.mock
+          .connect(this.alice)
+          .requestDeposit(amount, this.alice, this.alice)
+          .then(this.getRequestId);
+        await time.increaseBy.timestamp(delay);
+
+        // check: the capped deposit (400 assets) is worth 1 share, and alice can mint up to 3 shares
+        await expect(this.mock.convertToShares(cap)).to.eventually.equal(1n);
+        await expect(this.mock.maxMint(this.alice)).to.eventually.equal(3n);
+
+        // action: mint 1 share, below maxMint
+        await this.mock.connect(this.alice).mint(1n, this.alice, ethers.Typed.address(this.alice));
+
+        // expect: the share cost 300 assets (not the 400 of the cap), and 700 are still claimable
+        await expect(this.mock.claimableDepositRequest(requestId, this.alice)).to.eventually.equal(700n);
+
+        // action: claim the rest with mint(maxMint)
+        await claimAll(
+          () => this.mock.maxMint(this.alice),
+          max => this.mock.connect(this.alice).mint(max, this.alice, ethers.Typed.address(this.alice)),
+          3n,
+        );
+
+        // expect: alice received all 3 shares her deposit was worth
+        await expect(this.mock.balanceOf(this.alice)).to.eventually.equal(3n);
+      });
+
+      it('withdraw consumes the shares worth the withdrawn assets', async function () {
+        // setup: 3 assets back 1199 shares (1000 held by alice, 199 by bob), which with the virtual share and asset
+        // gives (1199 + 1) / (3 + 1) = 300 shares per asset, and alice has a matured redeem of 1000 shares
+        await this.token.$_mint(this.mock, 3n);
+        await this.mock.$_mint(this.alice, amount);
+        await this.mock.$_mint(this.bob, 199n);
+        const requestId = await this.mock
+          .connect(this.alice)
+          .requestRedeem(amount, this.alice, this.alice)
+          .then(this.getRequestId);
+        await time.increaseBy.timestamp(delay);
+
+        // check: the capped redeem (400 shares) is worth 1 asset, and alice can withdraw up to 3 assets
+        await expect(this.mock.convertToAssets(cap)).to.eventually.equal(1n);
+        await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(3n);
+
+        // action: withdraw 1 asset, below maxWithdraw
+        await this.mock.connect(this.alice).withdraw(1n, this.alice, this.alice);
+
+        // expect: the asset cost 300 shares (not the 400 of the cap), and 700 are still claimable
+        await expect(this.mock.claimableRedeemRequest(requestId, this.alice)).to.eventually.equal(700n);
+
+        // action: claim the rest with withdraw(maxWithdraw)
+        await claimAll(
+          () => this.mock.maxWithdraw(this.alice),
+          max => this.mock.connect(this.alice).withdraw(max, this.alice, this.alice),
+          3n,
+        );
+
+        // expect: alice received all 3 assets her shares were worth
+        await expect(this.token.balanceOf(this.alice)).to.eventually.equal(3n);
+      });
+    });
+  });
 });

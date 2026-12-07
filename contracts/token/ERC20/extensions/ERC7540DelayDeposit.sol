@@ -36,6 +36,14 @@ import {ERC7540} from "./ERC7540.sol";
  * plain {ERC4626}. Consider a non-zero {_decimalsOffset} to make it unprofitable. See the
  * xref:erc4626.adoc#inflation-attack[ERC-4626 inflation attack] guide.
  *
+ * NOTE: Deposit claims can be capped per call by overriding {_asyncMaxDeposit} (or {maxDeposit}) to limit {deposit},
+ * and {_asyncMaxMint} (or {maxMint}) to limit {mint}. The two limits are independent: capping only one of them
+ * leaves the other claim function uncapped. Such overrides MUST only restrict the limit, never return more than
+ * the parent implementation: a larger limit lets a controller claim shares for assets it never deposited.
+ * {mint} consumes the assets worth the minted shares at the current rate (rounded up), except when it mints all the
+ * shares the claimable assets are worth: it then consumes all of them, so no remainder worth less than one share
+ * stays in the request.
+ *
  * NOTE: This module does not support temporary share custody through {_depositShareOrigin}. The constructor
  * tries to enforce that property, but the check runs once at construction and only sees the value
  * {_depositShareOrigin} returns then, so it cannot catch an override that reads storage written later. Such an
@@ -122,11 +130,14 @@ abstract contract ERC7540DelayDeposit is ERC7540, IERC6372 {
 
     /**
      * @dev Consumes the assets worth `shares` at the current rate (rounded up) from claimable deposits and returns them.
-     * Minting the full {maxMint} consumes all of the claimable assets.
+     * If `shares` is all the claimable deposits are worth, consumes all of them instead.
      */
     function _consumeClaimableMint(uint256 shares, address controller) internal virtual override returns (uint256) {
+        uint256 claimable = _readyDepositAt(controller, clock());
         uint256 assets =
-            shares == maxMint(controller) ? maxDeposit(controller) : _convertToAssets(shares, Math.Rounding.Ceil);
+            shares == _convertToShares(claimable, Math.Rounding.Floor)
+                ? claimable
+                : _convertToAssets(shares, Math.Rounding.Ceil);
         _claimedDeposits[controller] += assets;
         return assets;
     }
@@ -170,7 +181,7 @@ abstract contract ERC7540DelayDeposit is ERC7540, IERC6372 {
         return _readyDepositAt(owner, clock());
     }
 
-    /// @dev Returns the share-equivalent of {_asyncMaxDeposit} (rounded down).
+    /// @dev Returns the share-equivalent of the total claimable assets for `owner` (rounded down).
     function _asyncMaxMint(address owner) internal view virtual override returns (uint256) {
         return _convertToShares(_readyDepositAt(owner, clock()), Math.Rounding.Floor);
     }
