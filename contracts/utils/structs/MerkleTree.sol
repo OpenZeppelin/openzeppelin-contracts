@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts (last updated v5.5.0) (utils/structs/MerkleTree.sol)
+// OpenZeppelin Contracts (last updated v5.8.0-rc.0) (utils/structs/MerkleTree.sol)
 
 pragma solidity ^0.8.31;
 
