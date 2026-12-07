@@ -451,7 +451,7 @@ describe('ERC7540Delay', function () {
         await this.token.connect(this.alice).approve(this.mock, ethers.MaxUint256);
         await this.mock.connect(this.alice).requestDeposit(amount, this.alice, this.alice);
         await time.increaseBy.timestamp(delay);
-        const bobValue = await this.mock.convertToAssets(await this.mock.balanceOf(this.bob));
+        const bobValue = await this.mock.convertToAssets(this.mock.balanceOf(this.bob));
 
         // check: alice's deposit is worth 500 shares, and both limits are capped at 400 in their own unit
         await expect(this.mock.convertToShares(amount)).to.eventually.equal(amount / 2n);
@@ -471,17 +471,18 @@ describe('ERC7540Delay', function () {
       });
 
       it('withdraw(maxWithdraw) consumes the shares worth the withdrawn assets', async function () {
-        // setup: 499 assets back 999 shares (800 held by alice, 199 by bob), which with the virtual share and asset
-        // gives (999 + 1) / (499 + 1) = 2 shares per asset, and alice has a matured redeem of 800 shares
-        await this.token.$_mint(this.mock, 499n);
-        await this.mock.$_mint(this.alice, 800n);
+        // setup: 599 assets back 1199 shares (1000 held by alice, 199 by bob), which with the virtual share and asset
+        // gives (1199 + 1) / (599 + 1) = 2 shares per asset, and alice has a matured redeem of 1000 shares
+        await this.token.$_mint(this.mock, 599n);
+        await this.mock.$_mint(this.alice, amount);
         await this.mock.$_mint(this.bob, 199n);
-        await this.mock.connect(this.alice).requestRedeem(800n, this.alice, this.alice);
+        await this.mock.connect(this.alice).requestRedeem(amount, this.alice, this.alice);
         await time.increaseBy.timestamp(delay);
-        const bobValue = await this.mock.convertToAssets(await this.mock.balanceOf(this.bob));
+        const bobValue = await this.mock.convertToAssets(this.mock.balanceOf(this.bob));
 
-        // check: alice's redeem is worth 400 assets, and both limits are capped at 400 in their own unit
-        await expect(this.mock.convertToAssets(800n)).to.eventually.equal(cap);
+        // check: alice's redeem is worth 500 assets, more than the cap, and both limits are capped at 400 in their own
+        // unit
+        await expect(this.mock.convertToAssets(amount)).to.eventually.equal(amount / 2n);
         await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(cap);
         await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(cap);
 
@@ -492,7 +493,7 @@ describe('ERC7540Delay', function () {
         );
 
         // expect: alice received exactly her entitlement, nothing is left to claim, and bob's position is untouched
-        await expect(this.token.balanceOf(this.alice)).to.eventually.equal(cap);
+        await expect(this.token.balanceOf(this.alice)).to.eventually.equal(amount / 2n);
         await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(0n);
         await expect(this.mock.convertToAssets(this.mock.balanceOf(this.bob))).to.eventually.equal(bobValue);
       });
