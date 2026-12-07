@@ -49,7 +49,7 @@
 - `IERC6093`: Remove the `draft-` prefix from the interface file name since ERC-6093 is finalized. Imports must be updated from `interfaces/draft-IERC6093.sol` to `interfaces/IERC6093.sol`. ([#6744](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6744))
 - `IERC7786`: Remove the `draft-` prefix from the interface file name since ERC-7786 is finalized. Imports must be updated from `interfaces/draft-IERC7786.sol` to `interfaces/IERC7786.sol`. ([#6745](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6745))
 
-#### Token vaults
+#### Tokens
 
 ##### Vaults
 - `IERC7540`, `IERC7575`: Add the ERC-7540 and ERC-7575 interfaces. ([#6847](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6847))
