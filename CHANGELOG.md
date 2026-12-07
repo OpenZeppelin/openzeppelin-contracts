@@ -66,7 +66,7 @@
 
 ##### Other
 
-- `ERC20` and `ERC721`: Add `_setName` and `_setSymbol` internal functions ([#5838](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/5838))
+- `ERC20` and `ERC721`: Add `_setName` and `_setSymbol` internal functions ([#5838](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/5838), [#6899](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6899))
 - `ERC3643`: Add an implementation of the ERC-3643 permissioned token, along with the `IERC3643` interfaces of the token and its identity registry, identity registry storage, compliance, trusted issuers registry, claim topics registry and agent role. ([#5838](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/5838))
 - `ERC6909Pausable`: Add an ERC-6909 extension that pauses token transfers, minting and burning. ([#6174](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6174))
 - `SafeERC20`: Treat non-empty token return data too short to decode as a `bool` as a failure. ([#6896](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6896))
