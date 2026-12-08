@@ -1,6 +1,5 @@
 import proc from 'child_process';
 import fs from 'fs';
-import path from 'path';
 
 const read = cmd => proc.execSync(cmd, { encoding: 'utf8' }).trim();
 const run = cmd => {
@@ -14,25 +13,37 @@ const tryRead = cmd => {
   }
 };
 
-const releaseBranchRegex = /^release-v(?<version>(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?)$/;
+// Which branch(es) may publish docs. Defaults to release branches (`release-vX.Y[.Z]`), from which the
+// version is taken. A downstream with a different process can override it via env, e.g. the community
+// contracts publish from `master` (`DOCS_SOURCE_BRANCH_REGEX='^master$'`). When the branch name does not
+// encode a version, it falls back to package.json below.
+const sourceBranchRegex = new RegExp(
+  // Empty or unset uses the default pattern.
+  process.env.DOCS_SOURCE_BRANCH_REGEX ||
+    '^release-v(?<version>(?<major>\\d+)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?)$',
+);
 
 const currentBranch = read('git rev-parse --abbrev-ref HEAD');
-const match = currentBranch.match(releaseBranchRegex);
+const match = currentBranch.match(sourceBranchRegex);
 
 if (!match) {
-  console.error('Not currently on a release branch');
+  console.error(`Not currently on a docs source branch (${sourceBranchRegex})`);
   process.exit(1);
 }
 
-const pkgVersion = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../package.json'), 'utf8')).version;
+const { version: pkgVersion } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 
 if (pkgVersion.includes('-') && !pkgVersion.includes('.0.0-')) {
   console.error('Refusing to update docs: non-major prerelease detected');
   process.exit(0);
 }
 
-const current = match.groups;
-const docsBranch = `docs-v${current.major}.x`;
+// Take both version components from the branch capture when it encodes a full version, otherwise
+// both from package.json.
+const current = match.groups ?? {};
+const [major, minor] =
+  current.major != null && current.minor != null ? [current.major, current.minor] : pkgVersion.split('.');
+const docsBranch = `docs-v${major}.x`;
 
 // Fetch remotes and find the docs branch if it exists
 run('git fetch --all --no-tags');
@@ -52,7 +63,7 @@ if (!matchingDocsBranches) {
   }
   const publishedVersion = JSON.parse(read(`git show ${publishedRef}:package.json`)).version;
   const publishedMinor = publishedVersion.match(/\d+\.(?<minor>\d+)\.\d+/).groups.minor;
-  if (current.minor < publishedMinor) {
+  if (Number(minor) < Number(publishedMinor)) {
     console.error('Refusing to update docs: newer version is published');
     process.exit(0);
   }
