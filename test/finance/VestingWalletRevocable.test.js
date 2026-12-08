@@ -136,6 +136,38 @@ describe(contractName, function () {
         );
       });
 
+      it('returns the unvested part of eth deposited after revocation', async function () {
+        await time.increaseTo[clock](this.start + this.duration / 2n, false);
+        await this.mock.connect(this.beneficiary)['revoke()']();
+
+        // Deposit the same amount again after the revocation.
+        await this.beneficiary.sendTransaction({ to: this.mock, value: this.amount });
+
+        // Nothing more vests, even at the end of the original schedule.
+        await time.increaseTo[clock](this.start + this.duration, false);
+
+        // The frozen schedule makes half of the new deposit releasable; the other half is
+        // returned by calling revoke again instead of staying locked in the contract.
+        await expect(this.mock.connect(this.beneficiary)['revoke()']())
+          .to.emit(this.mock, 'EtherRevoked')
+          .withArgs(this.amount / 2n);
+        expect(await this.mock.returned()).to.equal(this.amount);
+        expect(await this.mock.releasable()).to.equal(this.amount);
+
+        await expect(this.mock.connect(this.beneficiary)['release()']()).to.changeEtherBalances(
+          this.ethers,
+          [this.mock, this.beneficiary],
+          [-this.amount, this.amount],
+        );
+        expect(await this.ethers.provider.getBalance(await this.mock.getAddress())).to.equal(0);
+
+        // With nothing left to return, revoking again reverts as before.
+        await expect(this.mock.connect(this.beneficiary)['revoke()']()).to.be.revertedWithCustomError(
+          this.mock,
+          'VestingWalletAlreadyRevoked',
+        );
+      });
+
       it('reverts when revoked by a non-owner', async function () {
         await expect(this.mock.connect(this.other)['revoke()']())
           .to.be.revertedWithCustomError(this.mock, 'OwnableUnauthorizedAccount')
@@ -184,6 +216,38 @@ describe(contractName, function () {
       it('reverts when revoking the same token twice', async function () {
         await this.mock.connect(this.beneficiary)['revoke(address)'](this.token);
 
+        await expect(this.mock.connect(this.beneficiary)['revoke(address)'](this.token)).to.be.revertedWithCustomError(
+          this.mock,
+          'VestingWalletAlreadyRevoked',
+        );
+      });
+
+      it('returns the unvested part of tokens deposited after revocation', async function () {
+        await time.increaseTo[clock](this.start + this.duration / 2n, false);
+        await this.mock.connect(this.beneficiary)['revoke(address)'](this.token);
+
+        // Deposit the same amount of tokens again after the revocation. Token transfers
+        // cannot be blocked, so the wallet must be able to return the unvested part.
+        await this.token.$_mint(this.mock, this.amount);
+
+        // Nothing more vests, even at the end of the original schedule.
+        await time.increaseTo[clock](this.start + this.duration, false);
+
+        await expect(this.mock.connect(this.beneficiary)['revoke(address)'](this.token))
+          .to.emit(this.mock, 'ERC20Revoked')
+          .withArgs(this.token, this.amount / 2n);
+        expect(await this.mock['returned(address)'](this.token)).to.equal(this.amount);
+        expect(await this.mock['releasable(address)'](this.token)).to.equal(this.amount);
+
+        await expect(this.mock.connect(this.beneficiary)['release(address)'](this.token)).to.changeTokenBalances(
+          this.ethers,
+          this.token,
+          [this.mock, this.beneficiary],
+          [-this.amount, this.amount],
+        );
+        expect(await this.token.balanceOf(await this.mock.getAddress())).to.equal(0);
+
+        // With nothing left to return, revoking again reverts as before.
         await expect(this.mock.connect(this.beneficiary)['revoke(address)'](this.token)).to.be.revertedWithCustomError(
           this.mock,
           'VestingWalletAlreadyRevoked',

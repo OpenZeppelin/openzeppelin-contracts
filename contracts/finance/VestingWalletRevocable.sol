@@ -3,9 +3,9 @@
 
 pragma solidity ^0.8.31;
 
-import {Address} from "../utils/Address.sol";
 import {IERC20} from "../token/ERC20/IERC20.sol";
 import {SafeERC20} from "../token/ERC20/utils/SafeERC20.sol";
+import {Address} from "../utils/Address.sol";
 import {VestingWallet} from "./VestingWallet.sol";
 
 /**
@@ -25,6 +25,14 @@ import {VestingWallet} from "./VestingWallet.sol";
  * NOTE: The amount returned on revocation is the contract balance minus the currently releasable amount. This
  * matters when assets were already released before revocation: the releasable amount already accounts for what
  * was released, so using the vested amount instead would under-return the unvested assets.
+ *
+ * NOTE: Assets transferred to the wallet after revocation follow the frozen schedule, as if they had been
+ * locked from the beginning: the fraction of them corresponding to the revocation time is releasable, and the
+ * remaining (unvested) fraction would otherwise stay locked in the contract, since no more assets vest after
+ * revocation. To avoid locking those assets, {revoke} can be called again for an asset that was already
+ * revoked: the additional call returns the unvested part of the assets received since the revocation (and
+ * reverts if there is nothing to return). This applies to both native currency and tokens, which is
+ * important because token transfers to the wallet cannot be prevented.
  *
  * _Available since v5.8._
  */
@@ -79,16 +87,22 @@ abstract contract VestingWalletRevocable is VestingWallet {
      * @dev Revoke the vesting schedule and return the unvested native currency to the owner. The vested native
      * currency remains releasable through {release}.
      *
+     * If the native currency was already revoked, this call returns the unvested part of any native currency
+     * received after the revocation instead, and reverts if there is nothing to return.
+     *
      * Emits a {VestingRevoked} event the first time any asset is revoked, and an {EtherRevoked} event.
      */
     function revoke() public virtual onlyOwner {
-        if (_ethRevoked) {
-            revert VestingWalletAlreadyRevoked();
-        }
-        _revoke();
-        _ethRevoked = true;
-
         uint256 amount = address(this).balance - releasable();
+        if (_ethRevoked) {
+            if (amount == 0) {
+                revert VestingWalletAlreadyRevoked();
+            }
+        } else {
+            _revoke();
+            _ethRevoked = true;
+        }
+
         _returned += amount;
         emit EtherRevoked(amount);
         Address.sendValue(payable(owner()), amount);
@@ -98,16 +112,22 @@ abstract contract VestingWalletRevocable is VestingWallet {
      * @dev Revoke the vesting schedule and return the unvested `token` tokens to the owner. The vested tokens
      * remain releasable through {release-address}.
      *
+     * If `token` was already revoked, this call returns the unvested part of any `token` received after the
+     * revocation instead, and reverts if there is nothing to return.
+     *
      * Emits a {VestingRevoked} event the first time any asset is revoked, and an {ERC20Revoked} event.
      */
     function revoke(address token) public virtual onlyOwner {
-        if (_erc20Revoked[token]) {
-            revert VestingWalletAlreadyRevoked();
-        }
-        _revoke();
-        _erc20Revoked[token] = true;
-
         uint256 amount = IERC20(token).balanceOf(address(this)) - releasable(token);
+        if (_erc20Revoked[token]) {
+            if (amount == 0) {
+                revert VestingWalletAlreadyRevoked();
+            }
+        } else {
+            _revoke();
+            _erc20Revoked[token] = true;
+        }
+
         _erc20Returned[token] += amount;
         emit ERC20Revoked(token, amount);
         SafeERC20.safeTransfer(IERC20(token), owner(), amount);
