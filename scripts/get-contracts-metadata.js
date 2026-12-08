@@ -4,6 +4,8 @@ import { glob } from 'glob';
 import match from 'micromatch';
 import { findAll } from 'solidity-ast/utils.js';
 
+// `artifacts` paths, `pattern` and the `out/` glob resolve relative to the current working directory
+// (not this script's location) so a downstream can reuse it; must be run from the project root.
 export function getContractsMetadata(
   pattern = 'contracts/**/*.sol',
   skipPatterns = ['contracts/mocks/**/*.sol'],
@@ -13,7 +15,7 @@ export function getContractsMetadata(
   // definitions with minimal IO operations.
   const metadata = Object.fromEntries(
     artifacts.flatMap(artifact => {
-      const { output: solcOutput } = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', artifact)));
+      const { output: solcOutput } = JSON.parse(fs.readFileSync(artifact));
       return Object.keys(solcOutput?.contracts ?? {})
         .filter(
           source =>

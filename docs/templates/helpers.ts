@@ -1,6 +1,10 @@
-import { version } from '../../package.json';
+import fs from 'fs';
 
-export const ozVersion = () => version;
+// Version from the package.json in the current working directory (not relative to this file) so a
+// downstream reusing this template resolves its own version.
+const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+
+export const pkgVersion = () => version;
 
 export const readmePath = opts => {
   return 'contracts/' + opts.data.root.id.replace(/\.adoc$/, '') + '/README.adoc';
