@@ -4,6 +4,8 @@ import { glob } from 'glob';
 import match from 'micromatch';
 import { findAll } from 'solidity-ast/utils.js';
 
+// `artifacts` paths, `pattern` and the `out/` glob resolve relative to the current working directory
+// (not this script's location) so a downstream can reuse it; must be run from the project root.
 export function getContractsMetadata(
   pattern = 'contracts/**/*.sol',
   skipPatterns = ['contracts/mocks/**/*.sol'],

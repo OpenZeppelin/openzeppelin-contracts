@@ -18,7 +18,8 @@ const tryRead = cmd => {
 // contracts publish from `master` (`DOCS_SOURCE_BRANCH_REGEX='^master$'`). When the branch name does not
 // encode a version, it falls back to package.json below.
 const sourceBranchRegex = new RegExp(
-  process.env.DOCS_SOURCE_BRANCH_REGEX ??
+  // Empty or unset uses the default pattern.
+  process.env.DOCS_SOURCE_BRANCH_REGEX ||
     '^release-v(?<version>(?<major>\\d+)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?)$',
 );
 
@@ -30,19 +31,18 @@ if (!match) {
   process.exit(1);
 }
 
-const pkgVersion = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+const { version: pkgVersion } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 
 if (pkgVersion.includes('-') && !pkgVersion.includes('.0.0-')) {
   console.error('Refusing to update docs: non-major prerelease detected');
   process.exit(0);
 }
 
-// Prefer the version captured from the branch name; fall back to package.json when the branch does not
-// encode one (e.g. `master`). This is a no-op for release branches, where the capture groups are always
-// present, so it is safe to apply unconditionally.
+// Take both version components from the branch capture when it encodes a full version, otherwise
+// both from package.json.
 const current = match.groups ?? {};
-const major = current.major ?? pkgVersion.split('.')[0];
-const minor = current.minor ?? pkgVersion.split('.')[1];
+const [major, minor] =
+  current.major != null && current.minor != null ? [current.major, current.minor] : pkgVersion.split('.');
 const docsBranch = `docs-v${major}.x`;
 
 // Fetch remotes and find the docs branch if it exists
@@ -63,7 +63,7 @@ if (!matchingDocsBranches) {
   }
   const publishedVersion = JSON.parse(read(`git show ${publishedRef}:package.json`)).version;
   const publishedMinor = publishedVersion.match(/\d+\.(?<minor>\d+)\.\d+/).groups.minor;
-  if (minor < publishedMinor) {
+  if (Number(minor) < Number(publishedMinor)) {
     console.error('Refusing to update docs: newer version is published');
     process.exit(0);
   }
