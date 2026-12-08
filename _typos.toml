@@ -3,6 +3,9 @@
 # CodeSpell, which was removed in favour of typos (see issue #5040).
 
 [files]
+# Also check hidden files and directories (e.g. `.changeset`, `.github`),
+# which were covered by CodeSpell's `check_hidden` option.
+ignore-hidden = false
 extend-exclude = [
   # Historical release notes quote old (misspelled) identifiers verbatim,
   # e.g. `hasOverriden` and `espaceJSON`, so they must not be spellchecked.
@@ -15,6 +18,9 @@ extend-exclude = [
 ]
 
 [default.extend-words]
+# `cmo` appears in the EFD formula identifiers used in `P256`
+# (`addition-add-1998-cmo-2` / `doubling-dbl-1998-cmo-2`).
+cmo = "cmo"
 # `mockAB` / `mockBA` are test variable names (order of leaves A and B).
 ba = "ba"
 # Fragment of a Base58 test string, not a word.
