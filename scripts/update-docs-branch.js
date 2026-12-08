@@ -13,13 +13,20 @@ const tryRead = cmd => {
   }
 };
 
-const releaseBranchRegex = /^release-v(?<version>(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?)$/;
+// Which branch(es) may publish docs. Defaults to release branches (`release-vX.Y[.Z]`), from which the
+// version is taken. A downstream with a different process can override it via env, e.g. the community
+// contracts publish from `master` (`DOCS_SOURCE_BRANCH_REGEX='^master$'`). When the branch name does not
+// encode a version, it falls back to package.json below.
+const sourceBranchRegex = new RegExp(
+  process.env.DOCS_SOURCE_BRANCH_REGEX ??
+    '^release-v(?<version>(?<major>\\d+)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?)$',
+);
 
 const currentBranch = read('git rev-parse --abbrev-ref HEAD');
-const match = currentBranch.match(releaseBranchRegex);
+const match = currentBranch.match(sourceBranchRegex);
 
 if (!match) {
-  console.error('Not currently on a release branch');
+  console.error(`Not currently on a docs source branch (${sourceBranchRegex})`);
   process.exit(1);
 }
 
@@ -30,8 +37,13 @@ if (pkgVersion.includes('-') && !pkgVersion.includes('.0.0-')) {
   process.exit(0);
 }
 
-const current = match.groups;
-const docsBranch = `docs-v${current.major}.x`;
+// Prefer the version captured from the branch name; fall back to package.json when the branch does not
+// encode one (e.g. `master`). This is a no-op for release branches, where the capture groups are always
+// present, so it is safe to apply unconditionally.
+const current = match.groups ?? {};
+const major = current.major ?? pkgVersion.split('.')[0];
+const minor = current.minor ?? pkgVersion.split('.')[1];
+const docsBranch = `docs-v${major}.x`;
 
 // Fetch remotes and find the docs branch if it exists
 run('git fetch --all --no-tags');
@@ -51,7 +63,7 @@ if (!matchingDocsBranches) {
   }
   const publishedVersion = JSON.parse(read(`git show ${publishedRef}:package.json`)).version;
   const publishedMinor = publishedVersion.match(/\d+\.(?<minor>\d+)\.\d+/).groups.minor;
-  if (current.minor < publishedMinor) {
+  if (minor < publishedMinor) {
     console.error('Refusing to update docs: newer version is published');
     process.exit(0);
   }
