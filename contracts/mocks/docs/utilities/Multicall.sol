@@ -1,6 +1,6 @@
 // contracts/Box.sol
 // SPDX-License-Identifier: MIT
-pragma solidity >0.8.999 <0.10.0;
+pragma solidity ^0.9.0;
 
 import {Multicall} from "../../../utils/Multicall.sol";
 

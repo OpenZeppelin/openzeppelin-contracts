@@ -19,7 +19,7 @@ import yargs from 'yargs/yargs';
 const argv = await yargs()
   .env('')
   .options({
-    compiler: { type: 'string', default: '0.9.0-pre.1' },
+    compiler: { type: 'string', default: '0.9.0' },
     src: { type: 'string', default: 'contracts' },
     runs: { type: 'number', default: 200 },
     ir: { type: 'boolean', default: false },

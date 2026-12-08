@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.0.0) (access/Ownable.sol)
 
-pragma solidity >0.8.999 <0.10.0;
+pragma solidity ^0.9.0;
 
 /**
  * @dev Contract module which provides a basic access control mechanism, where

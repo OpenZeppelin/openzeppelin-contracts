@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.4.0) (utils/cryptography/signers/SignerERC7913.sol)
 
-pragma solidity >0.8.999 <0.10.0;
+pragma solidity ^0.9.0;
 
 import {SignatureChecker} from "../SignatureChecker.sol";
 import {AbstractSigner} from "./AbstractSigner.sol";

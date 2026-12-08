@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity >0.8.999 <0.10.0;
+pragma solidity ^0.9.0;
 
 import {ERC6909Metadata} from "../../../../token/ERC6909/extensions/ERC6909Metadata.sol";
 

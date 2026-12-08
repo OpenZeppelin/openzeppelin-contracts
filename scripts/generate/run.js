@@ -29,11 +29,12 @@ for (const [filepath, needsPrettier] of Object.entries({
   'contracts/utils/structs/EnumerableSet.sol': false,
   'test/utils/Calldata.t.sol': false,
   'test/utils/Packing.t.sol': false,
-  'test/utils/SlotDerivation.t.sol': false,
+  // TODO: rename back to `.t.sol` once lib/halmos-cheatcodes supports solc 0.9 (its pragma is `<0.9.0`).
+  'test/utils/SlotDerivation.t.sol.skipped': false,
   'test/utils/structs/Checkpoints.t.sol': false,
 })) {
   console.log(`Generating ${filepath}`);
-  const template = `${path.basename(filepath)}.eta`;
+  const template = `${path.basename(filepath, '.skipped')}.eta`;
   const input = path.relative(repoRoot, path.join(templatesDir, template));
   const version =
     fs.existsSync(filepath) &&

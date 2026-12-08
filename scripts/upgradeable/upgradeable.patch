@@ -211,7 +211,7 @@ index 232c6404c..044de2c18 100644
 --- a/contracts/utils/cryptography/EIP712.sol
 +++ b/contracts/utils/cryptography/EIP712.sol
 @@ -4,7 +4,6 @@
- pragma solidity >0.8.999 <0.10.0;
+ pragma solidity ^0.9.0;
  
  import {IERC5267} from "../../interfaces/IERC5267.sol";
 -import {ShortStrings, ShortString} from "../ShortStrings.sol";

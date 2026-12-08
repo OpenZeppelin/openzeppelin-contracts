@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (token/ERC721/extensions/ERC721Crosschain.sol)
 
-pragma solidity >0.8.999 <0.10.0;
+pragma solidity ^0.9.0;
 
 import {BridgeNonFungible} from "../../../crosschain/bridges/abstract/BridgeNonFungible.sol";
 import {ERC721} from "../ERC721.sol";
