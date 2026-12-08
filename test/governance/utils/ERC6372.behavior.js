@@ -1,24 +1,45 @@
 import { expect } from 'chai';
 
+import { MAX_UINT48 } from '../../helpers/constants';
+
 export function shouldBehaveLikeERC6372(mode = 'blockNumber') {
   describe(`ERC-6372 behavior in ${mode} mode`, function () {
     beforeEach(async function () {
       this.mock = this.mock ?? this.token ?? this.votes;
     });
 
-    it('should have a correct clock value', async function () {
-      const currentClock = await this.mock.clock();
-      const expectedClock = await this.helpers.time.clock[mode]();
-      expect(currentClock).to.equal(expectedClock, `Clock mismatch in ${mode} mode`);
+    describe('clock()', function () {
+      it('returns the current timepoint', async function () {
+        const expectedClock = await this.helpers.time.clock[mode]();
+        await expect(this.mock.clock()).to.eventually.equal(expectedClock);
+      });
+
+      it('does not return zero', async function () {
+        await expect(this.mock.clock()).to.eventually.be.gt(0n);
+      });
+
+      it('increases when a block is mined', async function () {
+        const before = await this.mock.clock();
+        await this.networkHelpers.mine();
+        await expect(this.mock.clock()).to.eventually.be.gt(before);
+      });
+
+      it('fits within the uint48 range', async function () {
+        await expect(this.mock.clock()).to.eventually.be.lte(MAX_UINT48);
+      });
     });
 
-    it('should have the correct CLOCK_MODE parameters', async function () {
-      const clockModeParams = new URLSearchParams(await this.mock.CLOCK_MODE());
-      const expectedMode = mode.toLowerCase();
-      const expectedFromValue = mode === 'blockNumber' ? 'default' : null;
+    describe('CLOCK_MODE()', function () {
+      it('returns the canonical string for the mode', async function () {
+        const expected = mode === 'blockNumber' ? 'mode=blocknumber&from=default' : 'mode=timestamp';
+        await expect(this.mock.CLOCK_MODE()).to.eventually.equal(expected);
+      });
 
-      expect(clockModeParams.get('mode')).to.equal(expectedMode, `Expected mode to be ${expectedMode}`);
-      expect(clockModeParams.get('from')).to.equal(expectedFromValue, `Expected 'from' to be ${expectedFromValue}`);
+      it('parses as expected using URLSearchParams', async function () {
+        const parsed = await this.mock.CLOCK_MODE().then(res => new URLSearchParams(res));
+        const expected = mode === 'blockNumber' ? { mode: 'blocknumber', from: 'default' } : { mode: 'timestamp' };
+        expect(Object.fromEntries(parsed)).to.deep.equal(expected);
+      });
     });
   });
 }
