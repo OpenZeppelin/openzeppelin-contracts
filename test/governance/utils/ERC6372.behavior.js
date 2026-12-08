@@ -1,5 +1,7 @@
 import { expect } from 'chai';
 
+import { MAX_UINT48 } from '../../helpers/constants';
+
 export function shouldBehaveLikeERC6372(mode = 'blockNumber') {
   describe(`ERC-6372 behavior in ${mode} mode`, function () {
     beforeEach(async function () {
@@ -20,6 +22,10 @@ export function shouldBehaveLikeERC6372(mode = 'blockNumber') {
         const before = await this.mock.clock();
         await this.networkHelpers.mine();
         await expect(this.mock.clock()).to.eventually.be.gt(before);
+      });
+
+      it('fits within the uint48 range', async function () {
+        await expect(this.mock.clock()).to.eventually.be.lte(MAX_UINT48);
       });
     });
 
