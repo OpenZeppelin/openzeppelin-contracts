@@ -45,7 +45,7 @@ export default async (): Promise<Partial<ConfigHooks>> => ({
 
     // Note: the output directory is deliberately NOT added to `paths.sources.solidity` here. The `build` task adds it,
     // in place, right after generating its content. That way tasks that don't generate the exposed contracts (docgen,
-    // transpile, `build --noExpose`, ...) neither compile them nor see them as one of the project source directories.
+    // transpile, `build --no-expose`, ...) neither compile them nor see them as one of the project source directories.
     return {
       ...partiallyResolvedConfig,
       exposed: {
