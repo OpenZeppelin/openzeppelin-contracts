@@ -114,5 +114,8 @@
       "npm run solhint --"
     ]
   },
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "@nomicfoundation/edr": "0.27.2"
+  }
 }
