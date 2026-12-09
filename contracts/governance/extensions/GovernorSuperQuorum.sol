@@ -48,12 +48,11 @@ abstract contract GovernorSuperQuorum is Governor {
         if (currentState != ProposalState.Active) return currentState;
 
         (, uint256 forVotes, ) = proposalVotes(proposalId);
+        // Queued proposals are reported as such by {Governor-state}, so an active proposal is not queued.
         if (forVotes < superQuorum(proposalSnapshot(proposalId)) || !_voteSucceeded(proposalId)) {
             return ProposalState.Active;
-        } else if (proposalEta(proposalId) == 0) {
-            return ProposalState.Succeeded;
         } else {
-            return ProposalState.Queued;
+            return ProposalState.Succeeded;
         }
     }
 }
