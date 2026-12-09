@@ -1,5 +1,6 @@
 // contracts/GameItems.sol
 // SPDX-License-Identifier: MIT
+
 pragma solidity ^0.9.0;
 
 import {ERC1155} from "../../../../token/ERC1155/ERC1155.sol";

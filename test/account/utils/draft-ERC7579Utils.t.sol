@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: UNLICENSED
+
 pragma solidity ^0.9.0;
 
 // Parts of this test file are adapted from Adam Egyed (@adamegyed) proof of concept available at:

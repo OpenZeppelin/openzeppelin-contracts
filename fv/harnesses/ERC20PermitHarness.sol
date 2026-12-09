@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+
 pragma solidity ^0.9.0;
 
 import {ERC20Permit, ERC20} from "../patched/token/ERC20/extensions/ERC20Permit.sol";

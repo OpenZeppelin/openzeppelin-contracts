@@ -1,5 +1,6 @@
 // contracts/ERC3643Token.sol
 // SPDX-License-Identifier: MIT
+
 pragma solidity ^0.9.0;
 
 import {AccessControl} from "../../../../access/AccessControl.sol";
