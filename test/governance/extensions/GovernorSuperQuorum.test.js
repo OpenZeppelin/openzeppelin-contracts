@@ -7,7 +7,6 @@ import { product } from '../../helpers/iterate';
 const connection = await network.create();
 const {
   ethers,
-  helpers: { time },
   networkHelpers: { loadFixture },
 } = connection;
 
@@ -32,7 +31,7 @@ const votingPeriod = 16n;
 const quorum = 10n;
 const superQuorum = 40n;
 const value = ethers.parseEther('1');
-const delay = time.duration.hours(1n); // shorter than the voting period
+const delay = 4n; // shorter than the voting period
 
 describe('GovernorSuperQuorum', function () {
   for (const [Mock, { Token, mode }] of product(MOCKS, TOKENS)) {
