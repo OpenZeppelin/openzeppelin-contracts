@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "compile": "hardhat build",
-    "compile:harnesses": "env SRC=./fv/harnesses hardhat build --no-expose",
+    "compile:harnesses": "env SRC=./fv/harnesses hardhat build --no-expose --no-tests",
     "docs": "npm run prepare-docs && oz-docs",
     "docs:watch": "oz-docs watch contracts docs/templates docs/config.mjs",
     "prepare": "husky",
@@ -29,7 +29,7 @@
     "version": "scripts/release/version.sh",
     "test": "hardhat test",
     "test:generation": "scripts/checks/generation.sh",
-    "test:inheritance": "hardhat build --no-expose && scripts/checks/inheritance-ordering.js artifacts/build-info/*.output.json",
+    "test:inheritance": "hardhat build --no-expose --no-tests && scripts/checks/inheritance-ordering.js artifacts/build-info/*.output.json",
     "test:pragma": "hardhat build --no-expose --no-tests && scripts/checks/pragma-validity.js artifacts/build-info/*.output.json",
     "test:plugins": "mocha --node-option experimental-transform-types 'hardhat/*/test/*.test.js'",
     "coverage": "hardhat test --coverage",
