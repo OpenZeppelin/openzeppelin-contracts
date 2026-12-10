@@ -34,10 +34,12 @@ abstract contract ERC721 is ERC165, IERC721, IERC721Metadata, IERC721Errors {
 
     /**
      * @dev Initializes the contract by setting a `name` and a `symbol` to the token collection.
+     *
+     * Both values can be updated by derived contracts through {_setName} and {_setSymbol}.
      */
     constructor(string memory name_, string memory symbol_) {
-        _name = name_;
-        _symbol = symbol_;
+        _setName(name_);
+        _setSymbol(symbol_);
     }
 
     /// @inheritdoc IERC165
@@ -126,6 +128,23 @@ abstract contract ERC721 is ERC165, IERC721, IERC721Metadata, IERC721Errors {
     function safeTransferFrom(address from, address to, uint256 tokenId, bytes memory data) public virtual {
         transferFrom(from, to, tokenId);
         ERC721Utils.checkOnERC721Received(msg.sender, from, to, tokenId, data);
+    }
+
+    /**
+     * @dev Sets the name of the token collection.
+     *
+     * NOTE: The EIP-712 domain name used by {ERC721Votes} is set at construction (see {EIP712}) and is not affected
+     * by this function.
+     */
+    function _setName(string memory name_) internal virtual {
+        _name = name_;
+    }
+
+    /**
+     * @dev Sets the symbol of the token collection.
+     */
+    function _setSymbol(string memory symbol_) internal virtual {
+        _symbol = symbol_;
     }
 
     /**
