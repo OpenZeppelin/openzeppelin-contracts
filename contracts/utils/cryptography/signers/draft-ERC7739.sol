@@ -92,7 +92,6 @@ abstract contract ERC7739 is AbstractSigner, EIP712, IERC1271 {
             uint256 chainId,
             address verifyingContract,
             bytes32 salt,
-
         ) = eip712Domain();
         return abi.encode(keccak256(bytes(name)), keccak256(bytes(version)), chainId, verifyingContract, salt);
     }
