@@ -8,7 +8,9 @@ import { hideBin } from 'yargs/helpers';
 const { _: artifacts } = yargs(hideBin(process.argv)).argv;
 const inputArtifacts = artifacts.filter(p => !p.endsWith('.output.json'));
 
-const skipPath = ['contracts/mocks/', 'contracts-exposed/'];
+// Only the library's own contracts: not tests, dependencies under `lib/`, mocks or exposed wrappers.
+const includePath = ['contracts/'];
+const skipPath = ['contracts/mocks/'];
 const skipKind = ['interface', 'library'];
 
 function extractLayouts(path) {
@@ -21,7 +23,8 @@ function extractLayouts(path) {
   const deref = astDereferencer(output);
 
   for (const src in output.contracts) {
-    if (skipPath.some(prefix => src.replace(/^project\//, '').startsWith(prefix))) {
+    const source = src.replace(/^project\//, '');
+    if (!includePath.some(prefix => source.startsWith(prefix)) || skipPath.some(prefix => source.startsWith(prefix))) {
       continue;
     }
 
