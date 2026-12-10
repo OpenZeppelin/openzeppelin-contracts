@@ -620,8 +620,8 @@ library Math {
      */
     function log10(uint256 value) internal pure returns (uint256) {
         unchecked {
-            // `log2(value) * 1233 >> 12` is `log2(value) * log10(2)` rounded down (1233 / 4096 ≈ log10(2)). It is
-            // either `log10(value)` or `log10(value) - 1`; comparing `value` with the next power of 10 settles which.
+            // For `L = log2(value) < 256`, `L * 1233 >> 12` equals `floor(L * log10(2))` (1233 / 4096 ≈ log10(2)).
+            // It is either `log10(value)` or `log10(value) - 1`; comparing `value` to the next power of 10 decides.
             uint256 result = (log2(value) * 1233) >> 12;
             return result + SafeCast.toUint(value >= 10 ** (result + 1));
         }
