@@ -11,6 +11,8 @@ const inputArtifacts = artifacts.filter(p => !p.endsWith('.output.json'));
 // Only the library's own contracts: not tests, dependencies under `lib/`, mocks or exposed wrappers.
 const includePath = ['contracts/'];
 const skipPath = ['contracts/mocks/'];
+// Files that only exist to be checked, such as storage structs defined by libraries. Kept even under `skipPath`.
+const keepSuffix = '.storage.sol';
 const skipKind = ['interface', 'library'];
 
 function extractLayouts(path) {
@@ -24,7 +26,10 @@ function extractLayouts(path) {
 
   for (const src in output.contracts) {
     const source = src.replace(/^project\//, '');
-    if (!includePath.some(prefix => source.startsWith(prefix)) || skipPath.some(prefix => source.startsWith(prefix))) {
+    const included =
+      includePath.some(prefix => source.startsWith(prefix)) &&
+      (source.endsWith(keepSuffix) || !skipPath.some(prefix => source.startsWith(prefix)));
+    if (!included) {
       continue;
     }
 
