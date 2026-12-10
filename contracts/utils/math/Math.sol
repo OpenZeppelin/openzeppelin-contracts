@@ -620,8 +620,10 @@ library Math {
      */
     function log10(uint256 value) internal pure returns (uint256) {
         unchecked {
-            // For `L = log2(value) < 256`, `L * 1233 >> 12` equals `floor(L * log10(2))` (1233 / 4096 ≈ log10(2)).
-            // It is either `log10(value)` or `log10(value) - 1`; comparing `value` to the next power of 10 decides.
+            // Let `L = log2(value)`, so `2**L <= value < 2**(L+1)` (or `value = 0`). For every `L < 256`,
+            // `t = L * 1233 >> 12` is exactly `floor(L * log10(2))` (1233 / 4096 ≈ log10(2)). The interval
+            // `[L * log10(2), (L + 1) * log10(2))` is shorter than 1, so `log10(value)` is `t` or `t + 1` for every
+            // `value`; comparing `value` to `10 ** (t + 1)` decides. For `value = 0`, `t = 0` and 0 is returned.
             uint256 result = (log2(value) * 1233) >> 12;
             return result + SafeCast.toUint(value >= 10 ** (result + 1));
         }
