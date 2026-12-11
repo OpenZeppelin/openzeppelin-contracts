@@ -120,7 +120,7 @@ async function effectiveInitCode(publicClient, userOp) {
 }
 ----
 
-WARNING: Because the delegate is read at validation time, a sponsorship signature issued while one delegate is installed stops being valid once the account owner replaces it. This is deliberate: it prevents a signature obtained for one delegate's behavior from authorizing an operation executed by another. Signing services must therefore read the sender's code when signing rather than caching a digest.
+WARNING: The delegate is bound only when `initCode` starts with the `0x7702` marker. It is then read at validation time, so a sponsorship signature issued while one delegate is installed stops being valid once the account owner replaces it. This prevents a signature given for one delegate's behavior from authorizing an operation executed by another. Signing services must therefore read the sender's code when signing rather than caching a digest. With an empty `initCode` (an already-delegated sender), the signature is not bound to the delegate and stays valid after re-delegation.
 
 The time window (`validAfter` and `validUntil`) allows you to limit how long the signature remains valid. Once signed, the paymaster data needs to be formatted and attached to the user operation:
 
@@ -491,7 +491,7 @@ const guarantorSignature = await guarantor.signTypedData({
 });
 ----
 
-WARNING: Because the delegate is read at validation time, a guarantor signature issued while one delegate is installed stops being valid once the account owner replaces it. This is deliberate: it prevents a guarantee given for one delegate's behavior from backing an operation executed by another. Guarantors must therefore read the sender's code when signing rather than caching a digest.
+WARNING: The delegate is bound only when `initCode` starts with the `0x7702` marker. It is then read at validation time, so a guarantor signature issued while one delegate is installed stops being valid once the account owner replaces it. This prevents a signature given for one delegate's behavior from authorizing an operation executed by another. Guarantors must therefore read the sender's code when signing rather than caching a digest. With an empty `initCode` (an already-delegated sender), the signature is not bound to the delegate and stays valid after re-delegation.
 
 Then, we include the guarantor's address and its signature in the paymaster data:
 
