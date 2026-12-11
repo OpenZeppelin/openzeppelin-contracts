@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
+// This file was procedurally generated from scripts/generate/templates/Structs.storage.sol.eta.
 
 pragma solidity ^0.8.31;
 
-import {RateLimiter} from "../utils/RateLimiter.sol";
 import {BitMaps} from "../utils/structs/BitMaps.sol";
 import {Checkpoints} from "../utils/structs/Checkpoints.sol";
 import {CircularBuffer} from "../utils/structs/CircularBuffer.sol";
@@ -11,6 +11,8 @@ import {EnumerableMap} from "../utils/structs/EnumerableMap.sol";
 import {EnumerableSet} from "../utils/structs/EnumerableSet.sol";
 import {Heap} from "../utils/structs/Heap.sol";
 import {MerkleTree} from "../utils/structs/MerkleTree.sol";
+import {RateLimiter} from "../utils/RateLimiter.sol";
+import {TransientSlot} from "../utils/TransientSlot.sol";
 
 /*
  * These contracts store one of each struct that a library defines for use in storage. Libraries have no storage
@@ -39,7 +41,6 @@ contract DoubleEndedQueueStorageLayout {
 }
 
 contract EnumerableMapStorageLayout {
-    EnumerableMap.Bytes32ToBytes32Map private _bytes32ToBytes32Map;
     EnumerableMap.UintToUintMap private _uintToUintMap;
     EnumerableMap.UintToAddressMap private _uintToAddressMap;
     EnumerableMap.UintToBytes32Map private _uintToBytes32Map;
@@ -72,4 +73,12 @@ contract MerkleTreeStorageLayout {
 contract RateLimiterStorageLayout {
     RateLimiter.RefillingBucket private _refillingBucket;
     RateLimiter.SlidingWindow private _slidingWindow;
+}
+
+contract TransientSlotStorageLayout {
+    TransientSlot.TAddress private _tAddress;
+    TransientSlot.TBoolean private _tBoolean;
+    TransientSlot.TBytes32 private _tBytes32;
+    TransientSlot.TUint256 private _tUint256;
+    TransientSlot.TInt256 private _tInt256;
 }
