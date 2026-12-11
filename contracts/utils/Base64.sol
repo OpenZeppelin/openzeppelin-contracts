@@ -45,7 +45,7 @@ library Base64 {
     function decode(string memory data) internal pure returns (bytes memory) {
         bytes memory buffer = bytes(data);
         uint256 quantumChar = _badQuantum(buffer);
-        if (quantumChar != 0) revert InvalidBase64Char(bytes1(uint8(quantumChar)));
+        if (quantumChar != 0) revert InvalidBase64Char(bytes1(SafeCast.toUint8(quantumChar)));
         (bytes1 invalidChar, bytes memory result) = _tryDecode(buffer);
         if (invalidChar != NO_ERROR) revert InvalidBase64Char(invalidChar);
         return result;
