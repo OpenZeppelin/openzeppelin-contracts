@@ -120,7 +120,7 @@ async function effectiveInitCode(publicClient, userOp) {
 }
 ----
 
-WARNING: Because the delegate is read at validation time, a sponsorship signature issued while one delegate is installed stops being valid once the account owner replaces it. This is deliberate: it prevents a signature obtained for one delegate's behavior from authorizing an operation executed by another. Signing services must therefore read the sender's code when signing rather than caching a digest.
+WARNING: The delegate is bound only when `initCode` starts with the `0x7702` marker. It is then read at validation time, so a sponsorship signature issued while one delegate is installed stops being valid once the account owner replaces it. This prevents a signature given for one delegate's behavior from authorizing an operation executed by another. Signing services must therefore read the sender's code when signing rather than caching a digest. With an empty `initCode` (an already-delegated sender), the signature is not bound to the delegate and stays valid after re-delegation.
 
 The time window (`validAfter` and `validUntil`) allows you to limit how long the signature remains valid. Once signed, the paymaster data needs to be formatted and attached to the user operation:
 
@@ -423,13 +423,13 @@ contract PaymasterUSDCGuaranteed is EIP712, PaymasterERC20Guarantor, Ownable {
     
     function _getGuaranteedOperationStructHash(
         PackedUserOperation calldata userOp
-    ) internal pure returns (bytes32) {
+    ) internal view returns (bytes32) {
         return keccak256(
             abi.encode(
                 GUARANTEED_USER_OPERATION_TYPEHASH,
                 userOp.sender,
                 userOp.nonce,
-                keccak256(userOp.initCode),
+                userOp.initCodeHash(),
                 keccak256(userOp.callData),
                 userOp.accountGasLimits,
                 userOp.preVerificationGas,
@@ -444,11 +444,16 @@ contract PaymasterUSDCGuaranteed is EIP712, PaymasterERC20Guarantor, Ownable {
 }
 ----
 
-With this implementation, a guarantor would sign a user operation to authorize backing it:
+With this implementation, a guarantor would sign a user operation to authorize backing it. As with <<eip-7702-init-code,signed sponsorship>>, the `initCode` field is the effective initCode returned by `effectiveInitCode`, which substitutes the installed delegate for EIP-7702 senders:
 
 [source,typescript]
 ----
+const paymasterVerificationGasLimit = 150_000n;
+const paymasterPostOpGasLimit = 300_000n;
+
 // Sign the user operation with the guarantor
+// NOTE: `initCode` below is the *effective* initCode (see `effectiveInitCode` above), not
+// `userOp.initCode`. The two only differ for EIP-7702 senders.
 const guarantorSignature = await guarantor.signTypedData({
   domain: {
     chainId: await guarantorClient.getChainId(),
@@ -465,6 +470,8 @@ const guarantorSignature = await guarantor.signTypedData({
       { name: "accountGasLimits", type: "bytes32" },
       { name: "preVerificationGas", type: "uint256" },
       { name: "gasFees", type: "bytes32" },
+      { name: "paymasterVerificationGasLimit", type: "uint256" },
+      { name: "paymasterPostOpGasLimit", type: "uint256" },
       { name: "paymasterData", type: "bytes" }
     ]
   },
@@ -472,23 +479,24 @@ const guarantorSignature = await guarantor.signTypedData({
   message: {
     sender: userOp.sender,
     nonce: userOp.nonce,
-    initCode: userOp.initCode,
+    initCode: await effectiveInitCode(publicClient, userOp),
     callData: userOp.callData,
     accountGasLimits: userOp.accountGasLimits,
     preVerificationGas: userOp.preVerificationGas,
     gasFees: userOp.gasFees,
+    paymasterVerificationGasLimit,
+    paymasterPostOpGasLimit,
     paymasterData: guarantorAddress // Just the guarantor address
   },
 });
 ----
 
+WARNING: The delegate is bound only when `initCode` starts with the `0x7702` marker. It is then read at validation time, so a guarantor signature issued while one delegate is installed stops being valid once the account owner replaces it. This prevents a signature given for one delegate's behavior from authorizing an operation executed by another. Guarantors must therefore read the sender's code when signing rather than caching a digest. With an empty `initCode` (an already-delegated sender), the signature is not bound to the delegate and stays valid after re-delegation.
+
 Then, we include the guarantor's address and its signature in the paymaster data:
 
 [source,typescript]
 ----
-const paymasterVerificationGasLimit = 150_000n;
-const paymasterPostOpGasLimit = 300_000n;
-
 userOp.paymasterAndData = encodePacked(
   ["address", "uint128", "uint128", "bytes"],
   [
