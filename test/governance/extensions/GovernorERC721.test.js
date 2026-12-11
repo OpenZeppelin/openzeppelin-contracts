@@ -130,6 +130,64 @@ describe('GovernorERC721', function () {
           1n, // abstainVotes
         ]);
       });
+
+      it('voting with no delegated NFTs does not accumulate votes', async function () {
+        await this.helper.propose();
+        await this.helper.waitForSnapshot();
+
+        // owner minted all NFTs but delegated/transferred them all away
+        expect(await this.token.getVotes(this.owner)).to.equal(0n);
+
+        await expect(this.helper.connect(this.owner).vote({ support: VoteType.For }))
+          .to.emit(this.mock, 'VoteCast')
+          .withArgs(this.owner, this.proposal.id, VoteType.For, 0n, '');
+
+        expect(await this.mock.hasVoted(this.proposal.id, this.owner)).to.be.true;
+        expect(await this.mock.proposalVotes(this.proposal.id)).to.deep.equal([
+          0n, // againstVotes
+          0n, // forVotes
+          0n, // abstainVotes
+        ]);
+      });
+
+      it('duplicate delegation does not increase voting power', async function () {
+        // voter1 already delegated to itself in the fixture (NFT0)
+        await this.token.connect(this.voter1).delegate(this.voter1);
+
+        expect(await this.token.getVotes(this.voter1)).to.equal(1n); // NFT0
+        expect(await this.token.getVotes(this.voter2)).to.equal(2n); // NFT1 & NFT2
+      });
+
+      it('does not allow voting twice with same NFT', async function () {
+        await this.helper.propose();
+        await this.helper.waitForSnapshot();
+
+        await this.helper.connect(this.voter1).vote({ support: VoteType.For });
+
+        await expect(this.helper.connect(this.voter1).vote({ support: VoteType.For }))
+          .to.be.revertedWithCustomError(this.mock, 'GovernorAlreadyCastVote')
+          .withArgs(this.voter1);
+      });
+
+      it('does not allow changing a vote once cast', async function () {
+        await this.helper.propose();
+        await this.helper.waitForSnapshot();
+
+        await this.helper.connect(this.voter1).vote({ support: VoteType.For });
+
+        // GovernorCountingSimple has no vote-cancel/change path: a second
+        // vote, even with a different support value, must fail.
+        await expect(this.helper.connect(this.voter1).vote({ support: VoteType.Against }))
+          .to.be.revertedWithCustomError(this.mock, 'GovernorAlreadyCastVote')
+          .withArgs(this.voter1);
+
+        expect(await this.mock.hasVoted(this.proposal.id, this.voter1)).to.be.true;
+        expect(await this.mock.proposalVotes(this.proposal.id)).to.deep.equal([
+          0n, // againstVotes
+          1n, // forVotes
+          0n, // abstainVotes
+        ]);
+      });
     });
   }
 });
