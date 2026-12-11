@@ -156,20 +156,22 @@ abstract contract Governor is Context, ERC165, EIP712, Nonces, IGovernor, IERC72
 
         uint256 currentTimepoint = clock();
 
-        if (snapshot >= currentTimepoint) {
+        if (currentTimepoint <= snapshot) {
             return ProposalState.Pending;
         }
 
-        uint256 deadline = proposalDeadline(proposalId);
+        // A proposal may be queued before its deadline (see {GovernorSuperQuorum}). Reporting it as queued here, rather
+        // than as active, lets extensions that check the timelock (e.g. {GovernorTimelockControl}) see it.
+        if (proposalEta(proposalId) != 0) {
+            return ProposalState.Queued;
+        }
 
-        if (deadline >= currentTimepoint) {
+        if (currentTimepoint <= proposalDeadline(proposalId)) {
             return ProposalState.Active;
         } else if (!_quorumReached(proposalId) || !_voteSucceeded(proposalId)) {
             return ProposalState.Defeated;
-        } else if (proposalEta(proposalId) == 0) {
-            return ProposalState.Succeeded;
         } else {
-            return ProposalState.Queued;
+            return ProposalState.Succeeded;
         }
     }
 
