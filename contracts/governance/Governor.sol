@@ -35,12 +35,13 @@ abstract contract Governor is ERC165, EIP712, Nonces, IGovernor, IERC721Receiver
     );
 
     struct ProposalCore {
-        address proposer;
+        // Fields read by {state} share a slot. `proposer` is rarely read, so it uses a separate slot.
         uint48 voteStart;
         uint32 voteDuration;
+        uint48 etaSeconds;
         bool executed;
         bool canceled;
-        uint48 etaSeconds;
+        address proposer;
     }
 
     bytes32 private constant ALL_PROPOSAL_STATES_BITMAP = bytes32((2 ** (uint8(type(ProposalState).max) + 1)) - 1);
