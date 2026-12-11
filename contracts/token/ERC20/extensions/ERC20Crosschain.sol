@@ -18,6 +18,15 @@ import {ERC20} from "../ERC20.sol";
  * that:
  * * `token` (on the {BridgeERC7802} side) is `address(this)`,
  * * `_checkTokenBridge` (on the {ERC20Bridgeable} side) is implemented such that it only accepts self-calls.
+ *
+ * WARNING: Tokens sent to another chain are burned on this chain, and tokens received from another chain are minted.
+ * As a consequence, {totalSupply} only tracks the tokens that currently exist on this chain; tokens that live on
+ * other chains are not part of it. This breaks the accounting of vaults that derive an exchange rate from the
+ * assets they hold relative to the total supply of their shares, such as {ERC4626} and {ERC7540} vaults: moving shares
+ * out of the vault's chain would decrease the supply without changing the assets, and inflate the exchange rate.
+ * Such vaults should not use this extension for their shares, and should instead rely on an "escrow" bridge (such as
+ * {BridgeERC20}) that locks shares on the home chain, so that the total supply on the home chain reflects all the
+ * shares in existence.
  */
 // slither-disable-next-line locked-ether
 abstract contract ERC20Crosschain is ERC20, BridgeFungible {
