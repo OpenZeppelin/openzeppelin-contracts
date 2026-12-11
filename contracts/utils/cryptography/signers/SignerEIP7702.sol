@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.6.0) (utils/cryptography/signers/SignerEIP7702.sol)
 
-pragma solidity ^0.8.20;
+pragma solidity ^0.9.0;
 
 import {ECDSA} from "../ECDSA.sol";
 import {AbstractSigner} from "./AbstractSigner.sol";

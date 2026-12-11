@@ -1,4 +1,4 @@
-pragma solidity ^0.8.31;
+pragma solidity ^0.9.0;
 
 import {Comparators} from "./Comparators.sol";
 import {Math} from "./math/Math.sol";

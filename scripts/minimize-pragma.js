@@ -17,7 +17,7 @@ const {
   .options({
     pattern: { alias: 'p', type: 'string', default: 'contracts/**/*.sol' },
     skipPatterns: { alias: 's', type: 'string', default: 'contracts/mocks/**/*.sol' },
-    minVersionForContracts: { type: 'string', default: '0.8.20' },
+    minVersionForContracts: { type: 'string', default: '0.9.0' },
     minVersionForInterfaces: { type: 'string', default: '0.0.0' },
     concurrency: { alias: 'c', type: 'number', default: 8 },
   });

@@ -14,7 +14,7 @@ const LIBRARIES = [
   { name: 'TransientSlot', path: '../utils/TransientSlot.sol', structs: it.SLOT_TYPES.filter(({ size }) => size).map(({ name }) => `T${name}`) },
 ];
 -%>
-pragma solidity ^0.8.31;
+pragma solidity ^0.9.0;
 
 <% for (const { name, path } of LIBRARIES) { -%>
 import {<%= name %>} from "<%= path %>";

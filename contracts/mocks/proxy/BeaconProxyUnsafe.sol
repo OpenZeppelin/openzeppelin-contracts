@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-pragma solidity ^0.8.22;
+pragma solidity ^0.9.0;
 
 import {BeaconProxy} from "../../proxy/beacon/BeaconProxy.sol";
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // This file was procedurally generated from scripts/generate/templates/Structs.storage.sol.eta.
 
-pragma solidity ^0.8.31;
+pragma solidity ^0.9.0;
 
 import {BitMaps} from "../utils/structs/BitMaps.sol";
 import {Checkpoints} from "../utils/structs/Checkpoints.sol";
@@ -49,6 +49,7 @@ contract EnumerableMapStorageLayout {
     EnumerableMap.AddressToBytes32Map private _addressToBytes32Map;
     EnumerableMap.Bytes32ToUintMap private _bytes32ToUintMap;
     EnumerableMap.Bytes32ToAddressMap private _bytes32ToAddressMap;
+    EnumerableMap.Bytes32ToBytes32Map private _bytes32ToBytes32Map;
     EnumerableMap.Bytes4ToAddressMap private _bytes4ToAddressMap;
     EnumerableMap.BytesToBytesMap private _bytesToBytesMap;
 }

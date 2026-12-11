@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (token/ERC20/extensions/ERC20Wrapper.sol)
 
-pragma solidity ^0.8.31;
+pragma solidity ^0.9.0;
 
 import {Math} from "../../../utils/math/Math.sol";
 import {IERC20, ERC20} from "../ERC20.sol";

@@ -1,6 +1,7 @@
 // contracts/GLDToken.sol
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+
+pragma solidity ^0.9.0;
 
 import {ERC20} from "../../../../token/ERC20/ERC20.sol";
 
