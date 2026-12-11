@@ -448,6 +448,9 @@ With this implementation, a guarantor would sign a user operation to authorize b
 
 [source,typescript]
 ----
+const paymasterVerificationGasLimit = 150_000n;
+const paymasterPostOpGasLimit = 300_000n;
+
 // Sign the user operation with the guarantor
 const guarantorSignature = await guarantor.signTypedData({
   domain: {
@@ -465,6 +468,8 @@ const guarantorSignature = await guarantor.signTypedData({
       { name: "accountGasLimits", type: "bytes32" },
       { name: "preVerificationGas", type: "uint256" },
       { name: "gasFees", type: "bytes32" },
+      { name: "paymasterVerificationGasLimit", type: "uint256" },
+      { name: "paymasterPostOpGasLimit", type: "uint256" },
       { name: "paymasterData", type: "bytes" }
     ]
   },
@@ -477,6 +482,8 @@ const guarantorSignature = await guarantor.signTypedData({
     accountGasLimits: userOp.accountGasLimits,
     preVerificationGas: userOp.preVerificationGas,
     gasFees: userOp.gasFees,
+    paymasterVerificationGasLimit,
+    paymasterPostOpGasLimit,
     paymasterData: guarantorAddress // Just the guarantor address
   },
 });
@@ -486,9 +493,6 @@ Then, we include the guarantor's address and its signature in the paymaster data
 
 [source,typescript]
 ----
-const paymasterVerificationGasLimit = 150_000n;
-const paymasterPostOpGasLimit = 300_000n;
-
 userOp.paymasterAndData = encodePacked(
   ["address", "uint128", "uint128", "bytes"],
   [
