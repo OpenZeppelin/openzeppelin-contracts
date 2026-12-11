@@ -423,13 +423,13 @@ contract PaymasterUSDCGuaranteed is EIP712, PaymasterERC20Guarantor, Ownable {
     
     function _getGuaranteedOperationStructHash(
         PackedUserOperation calldata userOp
-    ) internal pure returns (bytes32) {
+    ) internal view returns (bytes32) {
         return keccak256(
             abi.encode(
                 GUARANTEED_USER_OPERATION_TYPEHASH,
                 userOp.sender,
                 userOp.nonce,
-                keccak256(userOp.initCode),
+                userOp.initCodeHash(),
                 keccak256(userOp.callData),
                 userOp.accountGasLimits,
                 userOp.preVerificationGas,
@@ -444,7 +444,7 @@ contract PaymasterUSDCGuaranteed is EIP712, PaymasterERC20Guarantor, Ownable {
 }
 ----
 
-With this implementation, a guarantor would sign a user operation to authorize backing it:
+With this implementation, a guarantor would sign a user operation to authorize backing it. As with <<eip-7702-init-code,signed sponsorship>>, the `initCode` field is the effective initCode returned by `effectiveInitCode`, which substitutes the installed delegate for EIP-7702 senders:
 
 [source,typescript]
 ----
@@ -452,6 +452,8 @@ const paymasterVerificationGasLimit = 150_000n;
 const paymasterPostOpGasLimit = 300_000n;
 
 // Sign the user operation with the guarantor
+// NOTE: `initCode` below is the *effective* initCode (see `effectiveInitCode` above), not
+// `userOp.initCode`. The two only differ for EIP-7702 senders.
 const guarantorSignature = await guarantor.signTypedData({
   domain: {
     chainId: await guarantorClient.getChainId(),
@@ -477,7 +479,7 @@ const guarantorSignature = await guarantor.signTypedData({
   message: {
     sender: userOp.sender,
     nonce: userOp.nonce,
-    initCode: userOp.initCode,
+    initCode: await effectiveInitCode(publicClient, userOp),
     callData: userOp.callData,
     accountGasLimits: userOp.accountGasLimits,
     preVerificationGas: userOp.preVerificationGas,
@@ -488,6 +490,8 @@ const guarantorSignature = await guarantor.signTypedData({
   },
 });
 ----
+
+WARNING: Because the delegate is read at validation time, a guarantor signature issued while one delegate is installed stops being valid once the account owner replaces it. This is deliberate: it prevents a guarantee given for one delegate's behavior from backing an operation executed by another. Guarantors must therefore read the sender's code when signing rather than caching a digest.
 
 Then, we include the guarantor's address and its signature in the paymaster data:
 
