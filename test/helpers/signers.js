@@ -151,6 +151,21 @@ export class WebAuthnSigningKey extends P256SigningKey {
       challenge: ethers.encodeBase64(digest).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', ''),
     });
 
+    return this.signWithClientData(digest, clientDataJSON);
+  }
+
+  // Signs `digest` as a WebAuthn assertion for an explicit `clientDataJSON`, with caller-provided field
+  // indices (defaulting to the first occurrence of each field). Used to test verification of assertions
+  // whose client data is not the compact JSON produced by `sign` (e.g. whitespace-separated fields,
+  // or indices pointing at an embedded or duplicate field).
+  signWithClientData(
+    digest,
+    clientDataJSON,
+    challengeIndex = clientDataJSON.indexOf('"challenge"'),
+    typeIndex = clientDataJSON.indexOf('"type"'),
+  ) {
+    ethers.assertArgument(ethers.dataLength(digest) === 32, 'invalid digest length', 'digest', digest);
+
     // Flags 0x05 = AUTH_DATA_FLAGS_UP | AUTH_DATA_FLAGS_UV
     const authenticatorData = ethers.solidityPacked(
       ['bytes32', 'bytes1', 'bytes4'],
@@ -164,14 +179,7 @@ export class WebAuthnSigningKey extends P256SigningKey {
 
     const serialized = ethers.AbiCoder.defaultAbiCoder().encode(
       ['bytes32', 'bytes32', 'uint256', 'uint256', 'bytes', 'string'],
-      [
-        r,
-        s,
-        clientDataJSON.indexOf('"challenge"'),
-        clientDataJSON.indexOf('"type"'),
-        authenticatorData,
-        clientDataJSON,
-      ],
+      [r, s, challengeIndex, typeIndex, authenticatorData, clientDataJSON],
     );
 
     return { serialized };
