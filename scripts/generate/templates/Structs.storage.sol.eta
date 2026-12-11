@@ -1,0 +1,35 @@
+<%
+// Structs that each library defines for use in storage. Those of procedurally generated libraries come from the same
+// data as the library itself, so that a new variant is checked as soon as it is generated.
+const LIBRARIES = [
+  { name: 'BitMaps', path: '../utils/structs/BitMaps.sol', structs: ['BitMap'] },
+  { name: 'Checkpoints', path: '../utils/structs/Checkpoints.sol', structs: it.CHECKPOINTS_LENGTH.map(({ size }) => `Trace${size}`) },
+  { name: 'CircularBuffer', path: '../utils/structs/CircularBuffer.sol', structs: ['Bytes32CircularBuffer'] },
+  { name: 'DoubleEndedQueue', path: '../utils/structs/DoubleEndedQueue.sol', structs: ['Bytes32Deque'] },
+  { name: 'EnumerableMap', path: '../utils/structs/EnumerableMap.sol', structs: it.MAP_TYPES.map(({ name }) => name) },
+  { name: 'EnumerableSet', path: '../utils/structs/EnumerableSet.sol', structs: it.SET_TYPES.map(({ name }) => name) },
+  { name: 'Heap', path: '../utils/structs/Heap.sol', structs: ['Uint256Heap'] },
+  { name: 'MerkleTree', path: '../utils/structs/MerkleTree.sol', structs: ['Bytes32PushTree'] },
+  { name: 'RateLimiter', path: '../utils/RateLimiter.sol', structs: ['RefillingBucket', 'SlidingWindow'] },
+  { name: 'TransientSlot', path: '../utils/TransientSlot.sol', structs: it.SLOT_TYPES.filter(({ size }) => size).map(({ name }) => `T${name}`) },
+];
+-%>
+pragma solidity ^0.8.31;
+
+<% for (const { name, path } of LIBRARIES) { -%>
+import {<%= name %>} from "<%= path %>";
+<% } -%>
+
+/*
+ * These contracts store one of each struct that a library defines for use in storage. Libraries have no storage
+ * layout of their own, so a change to the layout of these structs would otherwise only be caught through a contract
+ * of the library that uses them, and many are used by none. Unlike the other mocks, files ending in `.storage.sol`
+ * are included in the storage layout check (`scripts/checks/extract-layout.js`).
+ */
+<% for (const { name, structs } of LIBRARIES) { %>
+contract <%= name %>StorageLayout {
+<% for (const struct of structs) { -%>
+    <%= name %>.<%= struct %> private _<%= it.uncapitalize(struct) %>;
+<% } -%>
+}
+<% } -%>
