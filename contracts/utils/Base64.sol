@@ -43,7 +43,10 @@ library Base64 {
      * * See {tryDecode} for a variant that does not revert.
      */
     function decode(string memory data) internal pure returns (bytes memory) {
-        (bytes1 invalidChar, bytes memory result) = _tryDecode(bytes(data));
+        bytes memory buffer = bytes(data);
+        uint256 quantumChar = _badQuantum(buffer);
+        if (quantumChar != 0) revert InvalidBase64Char(bytes1(uint8(quantumChar)));
+        (bytes1 invalidChar, bytes memory result) = _tryDecode(buffer);
         if (invalidChar != NO_ERROR) revert InvalidBase64Char(invalidChar);
         return result;
     }
@@ -53,7 +56,9 @@ library Base64 {
      * outside the Base64 (or Base64Url) alphabet. On failure, `result` is empty.
      */
     function tryDecode(string memory data) internal pure returns (bool success, bytes memory result) {
-        (bytes1 invalidChar, bytes memory decoded) = _tryDecode(bytes(data));
+        bytes memory buffer = bytes(data);
+        if (_badQuantum(buffer) != 0) return (false, _emptyBytesMemory());
+        (bytes1 invalidChar, bytes memory decoded) = _tryDecode(buffer);
         return (invalidChar == NO_ERROR, decoded);
     }
 
@@ -259,6 +264,24 @@ library Base64 {
                 result := 0x60
             }
         }
+    }
+
+    // A quantum is 2, 3, or 4 characters. One leftover character is not a valid
+    // padded or unpadded encoding. '=' is padding and is only legal as the last
+    // character, or the last two characters, of a 4-character quantum.
+    // "A" is {_tryDecode}'s no-error sentinel, so a one-character input is reported
+    // as 0xff instead of as itself.
+    function _badQuantum(bytes memory data) private pure returns (uint256 charOrZero) {
+        uint256 dataLength = data.length;
+        if (dataLength == 0) return 0;
+        uint256 mod = dataLength % 4;
+        if (mod == 1) return 255;
+        for (uint256 i = 0; i < dataLength; ++i) {
+            if (data[i] != "=") continue;
+            bool legalPad = mod == 0 && i >= dataLength - 2 && (i != dataLength - 2 || data[dataLength - 1] == "=");
+            if (!legalPad) return uint8(data[i]);
+        }
+        return 0;
     }
 
     function _emptyBytesMemory() private pure returns (bytes memory result) {
