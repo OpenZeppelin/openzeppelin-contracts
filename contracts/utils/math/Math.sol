@@ -619,37 +619,14 @@ library Math {
      * Returns 0 if given 0.
      */
     function log10(uint256 value) internal pure returns (uint256) {
-        uint256 result = 0;
         unchecked {
-            if (value >= 10 ** 64) {
-                value /= 10 ** 64;
-                result += 64;
-            }
-            if (value >= 10 ** 32) {
-                value /= 10 ** 32;
-                result += 32;
-            }
-            if (value >= 10 ** 16) {
-                value /= 10 ** 16;
-                result += 16;
-            }
-            if (value >= 10 ** 8) {
-                value /= 10 ** 8;
-                result += 8;
-            }
-            if (value >= 10 ** 4) {
-                value /= 10 ** 4;
-                result += 4;
-            }
-            if (value >= 10 ** 2) {
-                value /= 10 ** 2;
-                result += 2;
-            }
-            if (value >= 10 ** 1) {
-                result += 1;
-            }
+            // Let `L = log2(value)`, so `2**L <= value < 2**(L+1)` (or `value = 0`). For every `L < 256`,
+            // `t = L * 1233 >> 12` is exactly `floor(L * log10(2))` (1233 / 4096 ≈ log10(2)). The interval
+            // `[L * log10(2), (L + 1) * log10(2))` is shorter than 1, so `log10(value)` is `t` or `t + 1` for every
+            // `value`; comparing `value` to `10 ** (t + 1)` decides. For `value = 0`, `t = 0` and 0 is returned.
+            uint256 result = (log2(value) * 1233) >> 12;
+            return result + SafeCast.toUint(value >= 10 ** (result + 1));
         }
-        return result;
     }
 
     /**
