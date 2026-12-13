@@ -162,9 +162,7 @@ abstract contract Governor is Context, ERC165, EIP712, Nonces, IGovernor, IERC72
 
         if (currentTimepoint <= snapshot) {
             return ProposalState.Pending;
-        }
-
-        if (currentTimepoint <= proposalDeadline(proposalId)) {
+        } else if (currentTimepoint <= proposalDeadline(proposalId)) {
             return ProposalState.Active;
         } else if (!_quorumReached(proposalId) || !_voteSucceeded(proposalId)) {
             return ProposalState.Defeated;
