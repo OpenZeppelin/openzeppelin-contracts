@@ -150,6 +150,10 @@ abstract contract Governor is Context, ERC165, EIP712, Nonces, IGovernor, IERC72
             return ProposalState.Canceled;
         }
 
+        if (proposalEta(proposalId) != 0) {
+            return ProposalState.Queued;
+        }
+
         uint256 snapshot = proposalSnapshot(proposalId);
 
         require(snapshot != 0, GovernorNonexistentProposal(proposalId));
@@ -158,12 +162,6 @@ abstract contract Governor is Context, ERC165, EIP712, Nonces, IGovernor, IERC72
 
         if (currentTimepoint <= snapshot) {
             return ProposalState.Pending;
-        }
-
-        // A proposal may be queued before its deadline (see {GovernorSuperQuorum}). Reporting it as queued here, rather
-        // than as active, lets extensions that check the timelock (e.g. {GovernorTimelockControl}) see it.
-        if (proposalEta(proposalId) != 0) {
-            return ProposalState.Queued;
         }
 
         if (currentTimepoint <= proposalDeadline(proposalId)) {
