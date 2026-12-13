@@ -15,6 +15,7 @@ const eta = new Eta({ views: templatesDir, autoEscape: false, autoTrim: false, d
 // Each output is rendered from `templates/<basename>.eta`.
 for (const [filepath, needsPrettier] of Object.entries({
   'contracts/mocks/StorageSlotMock.sol': false,
+  'contracts/mocks/Structs.storage.sol': false,
   'contracts/mocks/TransientSlotMock.sol': false,
   'contracts/utils/Arrays.sol': false,
   'contracts/utils/Calldata.sol': false,

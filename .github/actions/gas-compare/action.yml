@@ -32,7 +32,8 @@ runs:
     - name: Compare reports
       if: github.event_name == 'pull_request' && hashFiles(inputs.ref_report) != ''
       run: |
-        gh pr diff '${{ github.event.number }}' --repo '${{ github.repository }}' --name-only > changed.txt
+        # `gh pr diff` fails on PRs that change more than 300 files; the paginated files API lists up to 3000.
+        gh api --paginate 'repos/${{ github.repository }}/pulls/${{ github.event.number }}/files' --jq '.[].filename' > changed.txt
         # Produce small report if the diff touches any contracts, otherwise fall back to full report
         if [ -s changed.txt ]; then
           node scripts/list-dependencies.js --root=. --src=contracts,contracts-exposed --ext=.sol < changed.txt > diff.json
