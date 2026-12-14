@@ -7,7 +7,6 @@ import hardhatIgnoreWarnings from 'hardhat-ignore-warnings';
 import hardhatMocha from '@nomicfoundation/hardhat-mocha';
 import hardhatNetworkHelpers from '@nomicfoundation/hardhat-network-helpers';
 import hardhatPredeploy from 'hardhat-predeploy';
-import hardhatSlang from '@nomicfoundation/hardhat-slang';
 import hardhatDocgen from './hardhat/hardhat-solidity-docgen/plugin.ts';
 import hardhatExposed from './hardhat/hardhat-exposed/plugin.ts';
 import hardhatTranspiler from './hardhat/hardhat-transpiler/plugin.ts';
@@ -53,6 +52,23 @@ const slang = {
     outputSelection: { '*': { '*': ['storageLayout'] } },
   },
 };
+// The plugins and config each compiler type needs. Plugins are only imported for the selected compiler: hardhat-slang
+// requires a `slang` build profile as soon as it is loaded, and Hardhat warns about imported plugins that are unused.
+const compiler = {
+  solc: {
+    plugins: async () => [],
+    config: { solidity: solc },
+  },
+  slang: {
+    plugins: () => import('@nomicfoundation/hardhat-slang').then(m => [m.default]),
+    config: {
+      // hardhat-slang requires a `slang` build profile, and only allows slang in the other profiles (here `default`,
+      // from which `production` is derived) with `dangerouslyAllowSlangInProduction`.
+      solidity: { profiles: { default: slang, slang } },
+      slang: { dangerouslyAllowSlangInProduction: true },
+    },
+  },
+}[argv.compilerType];
 
 // Configuration
 export default defineConfig({
@@ -64,7 +80,7 @@ export default defineConfig({
     hardhatMocha,
     hardhatNetworkHelpers,
     hardhatPredeploy,
-    hardhatSlang,
+    ...(await compiler.plugins()),
     // Local plugins
     hardhatDocgen,
     hardhatExposed,
@@ -75,18 +91,7 @@ export default defineConfig({
   paths: {
     sources: argv.src,
   },
-  solidity: {
-    profiles: {
-      // `production` is derived from `default`
-      default: argv.compilerType === 'slang' ? slang : solc,
-      // Required by hardhat-slang, usable with `--build-profile slang`
-      slang,
-    },
-  },
-  slang: {
-    // slang is still experimental: only allowed outside of the `slang` profile when explicitly requested.
-    dangerouslyAllowSlangInProduction: argv.compilerType === 'slang',
-  },
+  ...compiler.config,
   networks: {
     default: {
       type: 'edr-simulated',
