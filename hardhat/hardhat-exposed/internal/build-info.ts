@@ -11,8 +11,11 @@ export async function compilationJobToAstOnlyBuildInfo(compilationJob: Compilati
     solcLongVersion: compilationJob.solcLongVersion,
     input: {
       ...originalSolcInput,
+      // This build info is always compiled with solc, whatever the compiler of the compilation job (e.g. slang). Only
+      // keep the settings that matter for the AST: other compilers add keys of their own, that solc rejects.
       settings: {
-        ...originalSolcInput.settings,
+        remappings: originalSolcInput.settings.remappings,
+        evmVersion: originalSolcInput.settings.evmVersion,
         optimizer: { enabled: false },
         outputSelection: {
           '*': {
