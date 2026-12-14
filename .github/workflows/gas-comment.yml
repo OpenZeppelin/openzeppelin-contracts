@@ -73,13 +73,14 @@ jobs:
         id: gas_report
         run: |
           {
-            for compiler in solc slang; do
-              dir=gas-comparison$([ $compiler = solc ] || echo "-$compiler")
-              if [ -s $dir/gas-report.md ]; then
+            # solc first (unsuffixed), then one `gas-comparison-<compiler>` per other compiler
+            for dir in gas-comparison gas-comparison-*; do
+              if [ "$dir" = gas-comparison ]; then compiler=solc; else compiler=${dir#gas-comparison-}; fi
+              if [ -s "$dir/gas-report.md" ]; then
                 echo '<details>'
                 echo "<summary>view gas comparison ($compiler)</summary>"
                 echo ''
-                cat $dir/gas-report.md
+                cat "$dir/gas-report.md"
                 echo ''
                 echo '</details>'
               fi
