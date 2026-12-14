@@ -7,6 +7,7 @@ import hardhatIgnoreWarnings from 'hardhat-ignore-warnings';
 import hardhatMocha from '@nomicfoundation/hardhat-mocha';
 import hardhatNetworkHelpers from '@nomicfoundation/hardhat-network-helpers';
 import hardhatPredeploy from 'hardhat-predeploy';
+import hardhatSlang from '@nomicfoundation/hardhat-slang';
 import hardhatDocgen from './hardhat/hardhat-solidity-docgen/plugin.ts';
 import hardhatExposed from './hardhat/hardhat-exposed/plugin.ts';
 import hardhatTranspiler from './hardhat/hardhat-transpiler/plugin.ts';
@@ -19,8 +20,7 @@ import yargs from 'yargs/yargs';
 const argv = await yargs()
   .env('')
   .options({
-    compilerType: { type: 'string', choices: ['solc', 'slang'], default: 'solc' },
-    compilerVersion: { type: 'string', default: '0.8.35' },
+    compiler: { type: 'string', default: '0.8.35' },
     src: { type: 'string', default: 'contracts' },
     runs: { type: 'number', default: 200 },
     ir: { type: 'boolean', default: false },
@@ -29,46 +29,6 @@ const argv = await yargs()
   })
   .parse();
 const coverage = process.argv.includes('--coverage') || process.env.HARDHAT_COVERAGE === 'true';
-
-// Compilers
-const solc = {
-  version: argv.compilerVersion,
-  settings: {
-    optimizer: {
-      enabled: true,
-      runs: argv.runs,
-    },
-    evmVersion: argv.evm,
-    viaIR: argv.ir,
-    outputSelection: { '*': { '*': ['storageLayout'] } },
-  },
-};
-// slang always optimizes through LLVM: `runs` and `viaIR` do not apply to it.
-const slang = {
-  type: 'slang' as const,
-  version: argv.compilerVersion,
-  settings: {
-    evmVersion: argv.evm,
-    outputSelection: { '*': { '*': ['storageLayout'] } },
-  },
-};
-// The plugins and config each compiler type needs. Plugins are only imported for the selected compiler: hardhat-slang
-// requires a `slang` build profile as soon as it is loaded, and Hardhat warns about imported plugins that are unused.
-const compiler = {
-  solc: {
-    plugins: async () => [],
-    config: { solidity: solc },
-  },
-  slang: {
-    plugins: () => import('@nomicfoundation/hardhat-slang').then(m => [m.default]),
-    config: {
-      // hardhat-slang requires a `slang` build profile, and only allows slang in the other profiles (here `default`,
-      // from which `production` is derived) with `dangerouslyAllowSlangInProduction`.
-      solidity: { profiles: { default: slang, slang } },
-      slang: { dangerouslyAllowSlangInProduction: true },
-    },
-  },
-}[argv.compilerType];
 
 // Configuration
 export default defineConfig({
@@ -80,7 +40,7 @@ export default defineConfig({
     hardhatMocha,
     hardhatNetworkHelpers,
     hardhatPredeploy,
-    ...(await compiler.plugins()),
+    hardhatSlang,
     // Local plugins
     hardhatDocgen,
     hardhatExposed,
@@ -91,7 +51,32 @@ export default defineConfig({
   paths: {
     sources: argv.src,
   },
-  ...compiler.config,
+  solidity: {
+    profiles: {
+      // `production` is derived from `default`
+      default: {
+        version: argv.compiler,
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: argv.runs,
+          },
+          evmVersion: argv.evm,
+          viaIR: argv.ir,
+          outputSelection: { '*': { '*': ['storageLayout'] } },
+        },
+      },
+      // Experimental: use with `--build-profile slang`. slang always optimizes through LLVM: `runs` and `ir` do not apply.
+      slang: {
+        type: 'slang',
+        version: argv.compiler,
+        settings: {
+          evmVersion: argv.evm,
+          outputSelection: { '*': { '*': ['storageLayout'] } },
+        },
+      },
+    },
+  },
   networks: {
     default: {
       type: 'edr-simulated',

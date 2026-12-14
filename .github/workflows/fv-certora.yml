@@ -119,7 +119,7 @@ jobs:
           make -C fv apply
           # Same compiler as the tests: the default in hardhat.config.ts, read as text so that loading the
           # config (and so `npm ci`) is not needed
-          SOLC=$(sed -nE "s/^\s*compilerVersion: \{ type: 'string', default: '([0-9.]+)' \},?$/\1/p" hardhat.config.ts)
+          SOLC=$(sed -nE "s/^\s*compiler: \{ type: 'string', default: '([0-9.]+)' \},?$/\1/p" hardhat.config.ts)
           [[ -n $SOLC ]] || { echo "::error::could not read the default compiler version from hardhat.config.ts"; exit 1; }
           echo "solc-version=$SOLC" >> "$GITHUB_OUTPUT"
           # The action takes one config per line, not a JSON array

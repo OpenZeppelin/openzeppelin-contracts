@@ -40,13 +40,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compiler: [solc, slang] # see `compilerType` in hardhat.config.ts
+        # Each compiler runs the tests with its build profile (see `solidity.profiles` in hardhat.config.ts)
+        include:
+          - compiler: solc
+            profile: default
+          - compiler: slang
+            profile: slang
     # Other compilers are experimental: report their failures without failing the workflow. A failed workflow would
     # also stop the base branch run from being used as the reference of the gas comparisons (solc included).
     continue-on-error: ${{ matrix.compiler != 'solc' }}
     env:
       FORCE_COLOR: 1
-      COMPILER_TYPE: ${{ matrix.compiler }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,7 +60,7 @@ jobs:
         with:
           foundry: ${{ matrix.compiler == 'solc' && 'on' || 'off' }} # needed by npm run test:pragma
       - name: Run tests and generate gas report
-        run: npm run test -- --gas-stats-json gasReport.json
+        run: npm run test -- --gas-stats-json gasReport.json --build-profile ${{ matrix.profile }}
       - name: Save gas report for the compiler comparison
         uses: actions/upload-artifact@v7
         with:
