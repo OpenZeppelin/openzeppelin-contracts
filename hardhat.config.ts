@@ -7,6 +7,7 @@ import hardhatIgnoreWarnings from 'hardhat-ignore-warnings';
 import hardhatMocha from '@nomicfoundation/hardhat-mocha';
 import hardhatNetworkHelpers from '@nomicfoundation/hardhat-network-helpers';
 import hardhatPredeploy from 'hardhat-predeploy';
+import hardhatSlang from '@nomicfoundation/hardhat-slang';
 import hardhatDocgen from './hardhat/hardhat-solidity-docgen/plugin.ts';
 import hardhatExposed from './hardhat/hardhat-exposed/plugin.ts';
 import hardhatTranspiler from './hardhat/hardhat-transpiler/plugin.ts';
@@ -19,7 +20,8 @@ import yargs from 'yargs/yargs';
 const argv = await yargs()
   .env('')
   .options({
-    compiler: { type: 'string', default: '0.8.35' },
+    compilerType: { type: 'string', choices: ['solc', 'slang'], default: 'solc' },
+    compilerVersion: { type: 'string', default: '0.8.35' },
     src: { type: 'string', default: 'contracts' },
     runs: { type: 'number', default: 200 },
     ir: { type: 'boolean', default: false },
@@ -28,6 +30,29 @@ const argv = await yargs()
   })
   .parse();
 const coverage = process.argv.includes('--coverage') || process.env.HARDHAT_COVERAGE === 'true';
+
+// Compilers
+const solc = {
+  version: argv.compilerVersion,
+  settings: {
+    optimizer: {
+      enabled: true,
+      runs: argv.runs,
+    },
+    evmVersion: argv.evm,
+    viaIR: argv.ir,
+    outputSelection: { '*': { '*': ['storageLayout'] } },
+  },
+};
+// slang always optimizes through LLVM: `runs` and `viaIR` do not apply to it.
+const slang = {
+  type: 'slang' as const,
+  version: argv.compilerVersion,
+  settings: {
+    evmVersion: argv.evm,
+    outputSelection: { '*': { '*': ['storageLayout'] } },
+  },
+};
 
 // Configuration
 export default defineConfig({
@@ -39,6 +64,7 @@ export default defineConfig({
     hardhatMocha,
     hardhatNetworkHelpers,
     hardhatPredeploy,
+    hardhatSlang,
     // Local plugins
     hardhatDocgen,
     hardhatExposed,
@@ -50,16 +76,16 @@ export default defineConfig({
     sources: argv.src,
   },
   solidity: {
-    version: argv.compiler,
-    settings: {
-      optimizer: {
-        enabled: true,
-        runs: argv.runs,
-      },
-      evmVersion: argv.evm,
-      viaIR: argv.ir,
-      outputSelection: { '*': { '*': ['storageLayout'] } },
+    profiles: {
+      // `production` is derived from `default`
+      default: argv.compilerType === 'slang' ? slang : solc,
+      // Required by hardhat-slang, usable with `--build-profile slang`
+      slang,
     },
+  },
+  slang: {
+    // slang is still experimental: only allowed outside of the `slang` profile when explicitly requested.
+    dangerouslyAllowSlangInProduction: argv.compilerType === 'slang',
   },
   networks: {
     default: {

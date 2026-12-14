@@ -36,7 +36,8 @@ jobs:
         continue-on-error: true # no artifact => nothing to compare, not an error
         uses: actions/download-artifact@v8
         with:
-          name: gas-comparison
+          # One artifact per compiler: gas-comparison (solc) and gas-comparison-slang, each extracted in its own directory
+          pattern: gas-comparison*
           github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
 
@@ -49,7 +50,11 @@ jobs:
         # cannot be used instead: it is empty for PRs from forks.) A legitimate mismatch happens
         # when the PR was pushed to after the run: skip, the newer run will post its own comparison.
         run: |
-          number=$(head -c 16 pr-number.txt | tr -dc '0-9')
+          # Every artifact of the run holds the same number: read the first one
+          file=$(ls gas-comparison*/pr-number.txt 2>/dev/null | head -n 1) || true
+          if [ -n "$file" ]; then
+            number=$(head -c 16 "$file" | tr -dc '0-9')
+          fi
           if [ -n "$number" ]; then
             head=$(gh pr view "$number" --repo "$REPO" --json headRefOid --jq .headRefOid) || true
           fi
@@ -67,15 +72,23 @@ jobs:
         if: steps.pr_number.outputs.number
         id: gas_report
         run: |
-          if [ -f gas-report.md ] && [ -s gas-report.md ]; then
+          {
+            for compiler in solc slang; do
+              dir=gas-comparison$([ $compiler = solc ] || echo "-$compiler")
+              if [ -s $dir/gas-report.md ]; then
+                echo '<details>'
+                echo "<summary>view gas comparison ($compiler)</summary>"
+                echo ''
+                cat $dir/gas-report.md
+                echo ''
+                echo '</details>'
+              fi
+            done
+          } > gas-report.md
+          if [ -s gas-report.md ]; then
             {
               echo 'markdown<<__GAS_REPORT_EOF__'
-              echo '<details>'
-              echo '<summary>view gas comparison</summary>'
-              echo ''
               cat gas-report.md
-              echo ''
-              echo '</details>'
               echo '__GAS_REPORT_EOF__'
             } >> "$GITHUB_OUTPUT"
           fi

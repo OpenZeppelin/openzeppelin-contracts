@@ -47,6 +47,11 @@ jobs:
           foundry: 'on' # needed by npm run test:pragma
       - name: Run tests and generate gas report
         run: npm run test -- --gas-stats-json gasReport.json
+      - name: Save gas report for the compiler comparison
+        uses: actions/upload-artifact@v7
+        with:
+          name: gas-stats-solc
+          path: gasReport.json
       - name: Check linearisation of the inheritance graph
         run: npm run test:inheritance
       - name: Check pragma validity
@@ -58,6 +63,56 @@ jobs:
         with:
           token: ${{ github.token }}
           report: gasReport.json
+
+  tests-slang:
+    runs-on: ubuntu-latest
+    # slang is experimental: report its failures without failing the workflow. A failed workflow would also
+    # stop the base branch run from being used as the reference of the gas comparisons (solc included).
+    continue-on-error: true
+    env:
+      FORCE_COLOR: 1
+      COMPILER_TYPE: slang
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Set up environment
+        uses: ./.github/actions/setup
+      - name: Run tests and generate gas report
+        run: npm run test -- --gas-stats-json gasReport.json
+      - name: Save gas report for the compiler comparison
+        uses: actions/upload-artifact@v7
+        with:
+          name: gas-stats-slang
+          path: gasReport.json
+      - name: Compare gas costs
+        uses: ./.github/actions/gas-compare
+        with:
+          token: ${{ github.token }}
+          report: gasReport.json
+          suffix: -slang
+
+  gas-compare-compilers:
+    needs: [tests, tests-slang]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up environment
+        uses: ./.github/actions/setup
+      - name: Download gas reports
+        uses: actions/download-artifact@v8
+        continue-on-error: true # a report is missing if its tests failed
+        with:
+          pattern: gas-stats-*
+      - name: Compare slang to solc
+        if: hashFiles('gas-stats-solc/gasReport.json') != '' && hashFiles('gas-stats-slang/gasReport.json') != ''
+        # The step summary is capped at 1MiB
+        run: |
+          echo '_Reference: solc, compared: slang_' >> $GITHUB_STEP_SUMMARY
+          node scripts/checks/compare-gas-reports.js gas-stats-slang/gasReport.json gas-stats-solc/gasReport.json | head -c 1000000 >> $GITHUB_STEP_SUMMARY
+        env:
+          STYLE: markdown
 
   tests-plugins:
     runs-on: ubuntu-latest

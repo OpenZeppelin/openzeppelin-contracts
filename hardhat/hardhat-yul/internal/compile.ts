@@ -13,7 +13,7 @@ export interface YulContract {
 
 // Compile a Yul source with the solc resolved by Hardhat (courtesy from the Hardhat team).
 export async function compileYul(context: HookContext, sourceName: string): Promise<YulContract[]> {
-  const { version, settings } = context.config.solidity.profiles.default.compilers[0];
+  const { type, version, settings } = context.config.solidity.profiles.default.compilers[0];
 
   const input = {
     language: 'Yul',
@@ -21,7 +21,8 @@ export async function compileYul(context: HookContext, sourceName: string): Prom
       [sourceName]: { content: await readFile(path.join(context.config.paths.root, sourceName), 'utf8') },
     },
     settings: {
-      optimizer: settings.optimizer,
+      // Yul is always compiled with solc: the optimizer settings of another compiler (e.g. slang) do not apply.
+      optimizer: (type ?? 'solc') === 'solc' ? settings.optimizer : { enabled: true },
       evmVersion: settings.evmVersion,
       outputSelection: { '*': { '*': ['evm.bytecode.object', 'evm.deployedBytecode.object'] } },
     },
