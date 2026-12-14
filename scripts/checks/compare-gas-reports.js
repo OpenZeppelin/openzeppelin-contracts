@@ -9,6 +9,7 @@ import yargs from 'yargs/yargs';
 // Base cost of a transaction that calls a contract (without value), per hardfork. The gas measurements cover the whole
 // transaction: this is deduced from them so that they reflect the cost of the code being tested.
 const CALL_BASE_COST = {
+  shanghai: 21000,
   cancun: 21000,
   prague: 21000,
   osaka: 21000,
