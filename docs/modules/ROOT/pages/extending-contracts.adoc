@@ -64,10 +64,17 @@ Most token standards are written without considering non-standard transfer mecha
 
 * A successful xref:api:token/ERC20.adoc#IERC20-transfer-address-uint256-[`transfer`] or xref:api:token/ERC20.adoc#IERC20-transferFrom-address-address-uint256-[`transferFrom`] of `amount` reduces the sender's xref:api:token/ERC20.adoc#IERC20-balanceOf-address-[`balanceOf`] and increases the recipient's xref:api:token/ERC20.adoc#IERC20-balanceOf-address-[`balanceOf`] by exactly `amount`.
 * An account's xref:api:token/ERC20.adoc#IERC20-balanceOf-address-[`balanceOf`] only changes through explicit transfers, mints, or burns.
+* A token's xref:api:token/ERC20.adoc#IERC20-totalSupply--[`totalSupply`] accounts for every unit that can be redeemed, counted, or priced against the contracts that read it.
 
 Considering many ERCs are not compatible with these mechanisms, the library has taken a policy of not accounting for tokens that break these assumptions, such as fee-on-transfer and rebasing variants, since they could desynchronize a contract's internal accounting from its on-chain balance. The resulting undercollateralization may cause later withdrawals, redemptions, or releases to revert.
 
 TIP: When a contract custodies tokens and may accumulate excess balance (positive rebasing, accidental transfers, airdrops), consider exposing an access-controlled recovery function similar to xref:api:token/ERC20.adoc#ERC20Wrapper-_recover-address-[`ERC20Wrapper._recover`] to retrieve the surplus. This only helps when the contract holds more than it owes, not the undercollateralization case above.
+
+Token balances and supply are recorded by a contract on a single chain, and no standard exposes the supply of a token across chains. Extensions that move tokens between chains by burning on the source and minting on the destination, such as xref:api:token/ERC20.adoc#ERC20Crosschain[`ERC20Crosschain`] and xref:api:token/ERC20.adoc#ERC20Bridgeable[`ERC20Bridgeable`], keep `totalSupply` accurate for the local chain only. Any value derived from it is local as well: an xref:api:token/ERC20.adoc#ERC4626[`ERC4626`] or xref:api:token/ERC20.adoc#ERC7540[`ERC7540`] vault prices its shares against the local supply, a xref:api:governance.adoc#GovernorVotesQuorumFraction[`GovernorVotesQuorumFraction`] quorum is a fraction of the local supply, and an xref:api:token/ERC20.adoc#ERC20Capped[`ERC20Capped`] cap bounds the local supply.
+
+Crosschain designs that depend on the total supply should keep it on a single chain, for example by locking tokens in an escrow bridge such as xref:api:crosschain.adoc#BridgeERC20[`BridgeERC20`] on the home chain, so that its `totalSupply` includes the tokens circulating elsewhere.
+
+The same reasoning applies to transient supply changes within a chain. xref:api:token/ERC20.adoc#ERC20FlashMint[`ERC20FlashMint`] increases `totalSupply` by the loaned amount for the duration of the xref:api:interfaces.adoc#IERC3156FlashBorrower-onFlashLoan-address-address-uint256-uint256-bytes-[`onFlashLoan`] callback, so it should not be combined with tokens whose supply is used for pricing, such as vault shares.
 
 == Security
 
