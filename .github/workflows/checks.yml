@@ -105,7 +105,7 @@ jobs:
             fi
           done > comparison.md
           # The step summary is capped at 1MiB
-          head -c 1000000 comparison.md >> $GITHUB_STEP_SUMMARY
+          head -c 1000000 comparison.md >> "$GITHUB_STEP_SUMMARY"
         env:
           STYLE: markdown
 

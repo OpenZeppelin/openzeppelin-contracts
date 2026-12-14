@@ -51,9 +51,9 @@ jobs:
         # when the PR was pushed to after the run: skip, the newer run will post its own comparison.
         run: |
           # Every artifact of the run holds the same number: read the first one
-          file=$(ls gas-comparison*/pr-number.txt 2>/dev/null | head -n 1) || true
-          if [ -n "$file" ]; then
-            number=$(head -c 16 "$file" | tr -dc '0-9')
+          files=(gas-comparison*/pr-number.txt)
+          if [ -f "${files[0]}" ]; then
+            number=$(head -c 16 "${files[0]}" | tr -dc '0-9')
           fi
           if [ -n "$number" ]; then
             head=$(gh pr view "$number" --repo "$REPO" --json headRefOid --jq .headRefOid) || true
