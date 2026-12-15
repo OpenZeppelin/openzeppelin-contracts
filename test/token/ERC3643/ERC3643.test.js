@@ -82,7 +82,10 @@ describe('ERC3643', function () {
       await expect(tx).to.emit(this.token, 'UpdatedTokenInformation').withArgs(name, symbol, 18n, '1', this.onchainID);
 
       const receipt = await tx.wait();
-      const events = receipt.logs.filter(log => this.token.interface.parseLog(log)?.name === 'UpdatedTokenInformation');
+      const events = receipt.logs.filter(
+        log =>
+          log.address === this.token.target && this.token.interface.parseLog(log)?.name === 'UpdatedTokenInformation',
+      );
       expect(events).to.have.lengthOf(1);
     });
 
