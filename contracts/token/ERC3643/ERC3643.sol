@@ -153,7 +153,7 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
         require(compliance_ != address(0), ERC3643MissingCompliance());
         _setIdentityRegistry(identityRegistry_);
         _setCompliance(compliance_, true);
-        _onchainID = onchainID_; // zero address allowed for no onchainID
+        _setOnchainID(onchainID_); // zero address allowed for no onchainID
         _emitUpdatedTokenInformation();
     }
 
@@ -192,16 +192,19 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
     /// @inheritdoc IERC3643
     function setName(string memory name_) public virtual onlyAdmin {
         _setName(name_);
+        _emitUpdatedTokenInformation();
     }
 
     /// @inheritdoc IERC3643
     function setSymbol(string memory symbol_) public virtual onlyAdmin {
         _setSymbol(symbol_);
+        _emitUpdatedTokenInformation();
     }
 
     /// @inheritdoc IERC3643
     function setOnchainID(address onchainID_) public virtual onlyAdmin {
         _setOnchainID(onchainID_);
+        _emitUpdatedTokenInformation();
     }
 
     /// @inheritdoc IERC3643
@@ -352,22 +355,14 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
      */
     function _checkAdmin() internal virtual;
 
-    /// @inheritdoc ERC20
-    function _setName(string memory name_) internal virtual override {
-        super._setName(name_);
-        _emitUpdatedTokenInformation();
-    }
-
-    /// @inheritdoc ERC20
-    function _setSymbol(string memory symbol_) internal virtual override {
-        super._setSymbol(symbol_);
-        _emitUpdatedTokenInformation();
-    }
-
-    /// @dev Internal version of {IERC3643-setOnchainID}.
+    /**
+     * @dev Internal version of {IERC3643-setOnchainID}, without access restriction.
+     *
+     * NOTE: Like {ERC20-_setName} and {ERC20-_setSymbol}, this function does not emit
+     * {UpdatedTokenInformation}. Call {_emitUpdatedTokenInformation} once all changes are made.
+     */
     function _setOnchainID(address onchainID_) internal virtual {
         _onchainID = onchainID_;
-        _emitUpdatedTokenInformation();
     }
 
     /// @dev Overload that records `_msgSender()` as the actor on the {AddressFrozen} event.
@@ -569,6 +564,7 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
         }
     }
 
+    /// @dev Emits an {UpdatedTokenInformation} event with the current token information.
     function _emitUpdatedTokenInformation() internal virtual {
         emit UpdatedTokenInformation(name(), symbol(), decimals(), version(), onchainID());
     }

@@ -80,6 +80,10 @@ describe('ERC3643', function () {
       await expect(tx).to.emit(this.token, 'IdentityRegistryAdded').withArgs(this.registry);
       await expect(tx).to.emit(this.token, 'ComplianceAdded').withArgs(this.compliance);
       await expect(tx).to.emit(this.token, 'UpdatedTokenInformation').withArgs(name, symbol, 18n, '1', this.onchainID);
+
+      const receipt = await tx.wait();
+      const events = receipt.logs.filter(log => this.token.interface.parseLog(log)?.name === 'UpdatedTokenInformation');
+      expect(events).to.have.lengthOf(1);
     });
 
     it('reverts with a zero identity registry', async function () {
