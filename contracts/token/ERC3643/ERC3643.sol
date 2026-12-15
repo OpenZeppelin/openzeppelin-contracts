@@ -564,7 +564,13 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
         }
     }
 
-    /// @dev Emits an {UpdatedTokenInformation} event with the current token information.
+    /**
+     * @dev Emits an {UpdatedTokenInformation} event with the current token information. This function
+     * should be called after all updates to `name()`, `symbol()`, `decimals()`, `version()`, or `onchainID()`.
+     *
+     * NOTE: {ERC20-_setName}, {ERC20-_setSymbol} and {_setOnchainID} don't emit this event and
+     * should be followed by a call to this function.
+     */
     function _emitUpdatedTokenInformation() internal virtual {
         emit UpdatedTokenInformation(name(), symbol(), decimals(), version(), onchainID());
     }
