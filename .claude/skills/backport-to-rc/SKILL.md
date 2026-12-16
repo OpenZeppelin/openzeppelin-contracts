@@ -28,11 +28,11 @@ The user often keeps private files staged in the main checkout, and may have tes
 
 ```bash
 WT=$(mktemp -d)/release
-git worktree add -q -B "$REL" "$WT" "origin/$REL"
+git worktree add -q --detach "$WT" "origin/$REL"
 ln -s "$(git rev-parse --show-toplevel)/node_modules" "$WT/node_modules"
 ```
 
-If a local `$REL` branch already exists and has commits that aren't on `origin/$REL`, stop and ask before resetting it with `-B`.
+The worktree is detached, so it works even if `$REL` is checked out elsewhere, and it never moves the local `$REL` branch. Step 6 pushes `HEAD` straight to `origin/$REL`.
 
 ## 3. List candidates
 
@@ -40,7 +40,15 @@ If a local `$REL` branch already exists and has commits that aren't on `origin/$
 git cherry -v "origin/$REL" origin/master
 ```
 
-Lines starting with `-` are already on the release branch as patch-equivalent cherry-picks. Ignore them. For each `+` commit, list its files (`git show --stat --format= <sha>`) and sort it into a category:
+Lines starting with `-` are already on the release branch as patch-equivalent cherry-picks. Lines starting with `+` are not.
+
+`git cherry` compares patch-ids. A patch-id ignores whitespace, and it changes when a cherry-pick needed conflict edits. So also compare the release branch's PR numbers:
+
+```bash
+git log --format=%s "$(git merge-base "origin/$REL" origin/master)..origin/$REL" | grep -o '(#[0-9]*)$'
+```
+
+Flag a `+` commit whose PR number appears there: it was probably picked with edits. Also flag a `-` commit whose PR number doesn't appear there: it matched some other change. For each flagged commit, show `git range-diff` or the diff of the two commits and ask the user. Otherwise ignore `-` commits. For each `+` commit, list its files (`git show --stat --format= <sha>`) and sort it into a category:
 
 - **contracts**: touches `contracts/` outside `contracts/mocks/`. This includes NatSpec-only edits, because NatSpec ships as API docs.
 - **docs**: touches `docs/` or `contracts/**/README.adoc`.
@@ -57,7 +65,7 @@ git -C "$WT" cherry-pick <sha1> <sha2> ...
 ```
 
 - No `-x`. Earlier backports on release branches don't use it.
-- Signing comes from the user's git config (`commit.gpgsign`). Afterwards, check that every new commit has `%G?` = `G`: `git -C "$WT" log --format='%h %G? %s' "origin/$REL..HEAD"`.
+- Signing comes from the user's git config (`commit.gpgsign`). Afterwards, check that every new commit has `%G?` = `G`: `git -C "$WT" log --format='%h %G? %s' "origin/$REL..HEAD"`. If any commit isn't `G`, stop, show it, and ask. Don't run tests or push. If any commit isn't `G`, stop, show it, and ask. Don't run tests or push.
 - Conflicts:
   - If the only conflict is the `// OpenZeppelin Contracts (last updated vX.Y.Z) (...)` header line, keep the release branch's version (`HEAD` side). Release tooling rewrites it anyway.
   - For any other conflict, stop, show the conflict, and ask. Don't resolve it on your own judgement.
@@ -69,12 +77,13 @@ Run only the test files the picked commits touched (never the full `npm test`), 
 
 ```bash
 cd "$WT"
-npx hardhat test <touched test/**/*.test.js files>
-forge test --match-path '<touched *.t.sol>'          # if any
-npm run test:generation                              # if scripts/generate/ was touched
+npx hardhat test <touched *.test.js and *.t.sol files>   # if any
+npm run test:generation                                  # if scripts/generate/ was touched
 ```
 
-If a picked contract change came without a touched test file, find the matching `test/<same path>/<Name>.test.js` and run that.
+`npx hardhat test` runs both `.test.js` (mocha) and `.t.sol` (Solidity) files. Never run it without file arguments: that runs the full suite.
+
+If a picked contract change came without a touched test file, find the matching `test/<same path>/<Name>.test.js` and/or `<Name>.t.sol` (whichever exist) and add them to the command.
 
 Hardhat compiles every contract, so this takes a few minutes. Run it in the background and wait for it to finish before going on.
 
