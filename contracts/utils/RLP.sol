@@ -160,7 +160,8 @@ library RLP {
         assembly ("memory-safe") {
             result := mload(0x40)
             mstore(result, 0x15) // length of the encoded data: 1 (prefix) + 0x14 (address)
-            mstore(add(result, 0x20), or(shl(248, 0x94), shl(88, input))) // prefix (0x94 = SHORT_OFFSET + 0x14) + input
+            // prefix (0x94 = SHORT_OFFSET + 0x14) + input (upper 96 bits cleaned)
+            mstore(add(result, 0x20), or(shl(248, 0x94), shr(8, shl(96, input))))
             mstore(0x40, add(result, 0x35)) // reserve memory
         }
     }
