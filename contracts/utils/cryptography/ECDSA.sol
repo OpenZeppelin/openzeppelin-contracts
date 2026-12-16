@@ -43,6 +43,10 @@ library ECDSA {
      * this function rejects them by requiring the `s` value to be in the lower
      * half order, and the `v` value to be either 27 or 28.
      *
+     * NOTE: The precompile itself accepts high-S, so a signature that came out of
+     * raw `ecrecover` usage can fail here. `tryRecover` returns `InvalidSignatureS`;
+     * `recover` reverts with `ECDSAInvalidSignatureS`.
+     *
      * NOTE: This function only supports 65-byte signatures. ERC-2098 short signatures are rejected. This restriction
      * is DEPRECATED and will be removed in v6.0. Developers SHOULD NOT use signatures as unique identifiers; use hash
      * invalidation or nonces for replay protection.
@@ -104,10 +108,6 @@ library ECDSA {
     }
 
     /**
-     * NOTE: This is stricter than the `ecrecover` precompile, which accepts
-     * high-S values. Signatures produced against the raw precompile can
-     * therefore revert here with `ECDSAInvalidSignatureS`.
-     *
      * @dev Returns the address that signed a hashed message (`hash`) with
      * `signature`. This address can then be used for verification purposes.
      *
