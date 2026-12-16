@@ -45,7 +45,7 @@ library Packing {
     function extract_<%= outer %>_<%= inner %>(bytes<%= outer %> self, uint8 offset) internal pure returns (bytes<%= inner %> result) {
         if (offset > <%= outer - inner %>) revert OutOfRangeAccess();
         assembly ("memory-safe") {
-            result := <%= it.sanitize.bytes('shl(mul(8, offset), self)', inner) %>
+            result := <%= it.sanitize.bytes('shl(mul(8, and(offset, 0xff)), self)', inner) %>
         }
     }
 
@@ -53,7 +53,7 @@ library Packing {
         bytes<%= inner %> oldValue = extract_<%= outer %>_<%= inner %>(self, offset);
         assembly ("memory-safe") {
             value := <%= it.sanitize.bytes('value', inner) %>
-            result := xor(self, shr(mul(8, offset), xor(oldValue, value)))
+            result := xor(self, shr(mul(8, and(offset, 0xff)), xor(oldValue, value)))
         }
     }
 <% } -%>
