@@ -48,7 +48,18 @@ Lines starting with `-` are already on the release branch as patch-equivalent ch
 git log --format=%s "$(git merge-base "origin/$REL" origin/master)..origin/$REL" | grep -o '(#[0-9]*)$'
 ```
 
-Flag a `+` commit whose PR number appears there: it was probably picked with edits. Also flag a `-` commit whose PR number doesn't appear there: it matched some other change. For each flagged commit, show `git range-diff` or the diff of the two commits and ask the user. Otherwise ignore `-` commits. For each `+` commit, list its files (`git show --stat --format= <sha>`) and sort it into a category:
+Flag a `+` commit whose PR number appears there: it was probably picked with edits. Also flag a `-` commit whose PR number doesn't appear there: it matched some other change.
+
+For each `-` commit whose PR number does appear, check that its release counterpart is identical, including whitespace. Compare verbatim patch-ids, which don't ignore whitespace (git ≥ 2.39):
+
+```bash
+git show <master-sha> | git patch-id --verbatim
+git show <release-sha> | git patch-id --verbatim   # first field must match
+```
+
+Flag the commit if they differ. Whitespace can change behavior, for example inside a string literal.
+
+For each flagged commit, show `git range-diff` or the diff of the two commits and ask the user. Otherwise ignore `-` commits. For each `+` commit, list its files (`git show --stat --format= <sha>`) and sort it into a category:
 
 - **contracts**: touches `contracts/` outside `contracts/mocks/`. This includes NatSpec-only edits, because NatSpec ships as API docs.
 - **docs**: touches `docs/` or `contracts/**/README.adoc`.
