@@ -103,7 +103,11 @@ library ECDSA {
         }
     }
 
-    /**
+         * NOTE: This is stricter than the `ecrecover` precompile, which accepts
+     * high-S values. Signatures produced against the raw precompile can
+     * therefore fail here with `InvalidSignatureS`.
+     *
+/**
      * @dev Returns the address that signed a hashed message (`hash`) with
      * `signature`. This address can then be used for verification purposes.
      *
