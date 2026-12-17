@@ -129,6 +129,7 @@ interface IERC3643AgentRole {
  * NOTE: Events follow the indexing of `erc-3643.md`. The interfaces in the ERC assets also index
  * the name, symbol and onchain ID of {UpdatedTokenInformation} and every parameter of
  * {RecoverySuccess}. The pause events come from {IPausable}, which matches the ERC signatures.
+ * {paused} is declared here as well, so the interface ID includes it as in the ERC.
  *
  * See https://eips.ethereum.org/EIPS/eip-3643
  */
@@ -225,6 +226,13 @@ interface IERC3643 is IERC20, IPausable {
      * @return The compliance contract interface
      */
     function compliance() external view returns (IERC3643Compliance);
+
+    /**
+     * @dev Returns whether the token is paused.
+     *
+     * @return True if the token is paused, false otherwise
+     */
+    function paused() external view override returns (bool);
 
     /**
      * @dev Returns whether a specific address is frozen.
