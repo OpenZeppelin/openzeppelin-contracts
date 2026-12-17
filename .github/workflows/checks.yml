@@ -34,7 +34,21 @@ jobs:
       - run: forge compile && forge lint --deny notes --only-lint unused-import
 
   tests:
+    # The solc run keeps the plain `tests` name: it is a required status check.
+    name: tests${{ matrix.compiler != 'solc' && format(' ({0})', matrix.compiler) || '' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each compiler runs the tests with its build profile (see `solidity.profiles` in hardhat.config.ts)
+        include:
+          - compiler: solc
+            profile: default
+          - compiler: slang
+            profile: slang
+    # Other compilers are experimental: report their failures without failing the workflow. A failed workflow would
+    # also stop the base branch run from being used as the reference of the gas comparisons (solc included).
+    continue-on-error: ${{ matrix.compiler != 'solc' }}
     env:
       FORCE_COLOR: 1
     steps:
@@ -44,20 +58,60 @@ jobs:
       - name: Set up environment
         uses: ./.github/actions/setup
         with:
-          foundry: 'on' # needed by npm run test:pragma
+          foundry: ${{ matrix.compiler == 'solc' && 'on' || 'off' }} # needed by npm run test:pragma
       - name: Run tests and generate gas report
-        run: npm run test -- --gas-stats-json gasReport.json
+        run: npm run test -- --gas-stats-json gasReport.json --build-profile ${{ matrix.profile }}
+      - name: Save gas report for the compiler comparison
+        uses: actions/upload-artifact@v7
+        with:
+          name: gas-stats-${{ matrix.compiler }}
+          path: gasReport.json
+      # These checks do not depend on the compiler used by the tests
       - name: Check linearisation of the inheritance graph
+        if: matrix.compiler == 'solc'
         run: npm run test:inheritance
       - name: Check pragma validity
+        if: matrix.compiler == 'solc'
         run: npm run test:pragma -- --concurrency 1
       - name: Check procedurally generated contracts are up-to-date
+        if: matrix.compiler == 'solc'
         run: npm run test:generation
       - name: Compare gas costs
         uses: ./.github/actions/gas-compare
         with:
           token: ${{ github.token }}
           report: gasReport.json
+          # solc keeps the unsuffixed artifact names, so that the reports of the base branch are still found
+          suffix: ${{ matrix.compiler != 'solc' && format('-{0}', matrix.compiler) || '' }}
+
+  gas-compare-compilers:
+    needs: tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up environment
+        uses: ./.github/actions/setup
+      - name: Download gas reports
+        uses: actions/download-artifact@v8
+        continue-on-error: true # a report is missing if its tests failed
+        with:
+          pattern: gas-stats-*
+      - name: Compare each compiler to solc
+        if: hashFiles('gas-stats-solc/gasReport.json') != ''
+        run: |
+          for report in gas-stats-*/gasReport.json; do
+            compiler=${report%/gasReport.json}
+            compiler=${compiler#gas-stats-}
+            if [ "$compiler" != solc ]; then
+              echo "## $compiler (reference: solc)"
+              node scripts/checks/compare-gas-reports.js "$report" gas-stats-solc/gasReport.json
+            fi
+          done > comparison.md
+          # The step summary is capped at 1MiB
+          head -c 1000000 comparison.md >> "$GITHUB_STEP_SUMMARY"
+        env:
+          STYLE: markdown
 
   tests-plugins:
     runs-on: ubuntu-latest

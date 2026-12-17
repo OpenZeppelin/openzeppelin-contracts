@@ -16,6 +16,10 @@ inputs:
     description: Path to the reference report for comparison
     required: false
     default: ${{ github.base_ref }}.gasreport.json
+  suffix:
+    description: Suffix of the artifact names, to keep the reports of different compilers apart (e.g. `-slang`)
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -24,7 +28,7 @@ runs:
       if: github.event_name == 'pull_request'
       run: |
         RUN_ID=`gh run list --repo ${{ github.repository }} --branch ${{ github.base_ref }} --workflow ${{ github.workflow }} --limit 100 --json 'conclusion,databaseId,event' --jq 'map(select(.conclusion=="success" and .event!="pull_request"))[0].databaseId'`
-        gh run download ${RUN_ID} --repo ${{ github.repository }} -n gasreport
+        gh run download ${RUN_ID} --repo ${{ github.repository }} -n gasreport${{ inputs.suffix }}
       env:
         GITHUB_TOKEN: ${{ inputs.token }}
       shell: bash
@@ -58,7 +62,7 @@ runs:
       if: steps.comparison.outcome == 'success' && github.event_name == 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: gas-comparison
+        name: gas-comparison${{ inputs.suffix }}
         overwrite: true
         path: |
           gas-report.md
@@ -72,6 +76,6 @@ runs:
       if: github.event_name != 'pull_request'
       uses: actions/upload-artifact@v7
       with:
-        name: gasreport
+        name: gasreport${{ inputs.suffix }}
         overwrite: true
         path: ${{ inputs.out_report }}

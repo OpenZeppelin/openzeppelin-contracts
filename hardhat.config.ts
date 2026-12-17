@@ -7,6 +7,7 @@ import hardhatIgnoreWarnings from 'hardhat-ignore-warnings';
 import hardhatMocha from '@nomicfoundation/hardhat-mocha';
 import hardhatNetworkHelpers from '@nomicfoundation/hardhat-network-helpers';
 import hardhatPredeploy from 'hardhat-predeploy';
+import hardhatSlang from '@nomicfoundation/hardhat-slang';
 import hardhatDocgen from './hardhat/hardhat-solidity-docgen/plugin.ts';
 import hardhatExposed from './hardhat/hardhat-exposed/plugin.ts';
 import hardhatTranspiler from './hardhat/hardhat-transpiler/plugin.ts';
@@ -39,6 +40,7 @@ export default defineConfig({
     hardhatMocha,
     hardhatNetworkHelpers,
     hardhatPredeploy,
+    hardhatSlang,
     // Local plugins
     hardhatDocgen,
     hardhatExposed,
@@ -50,15 +52,29 @@ export default defineConfig({
     sources: argv.src,
   },
   solidity: {
-    version: argv.compiler,
-    settings: {
-      optimizer: {
-        enabled: true,
-        runs: argv.runs,
+    profiles: {
+      // `production` is derived from `default`
+      default: {
+        version: argv.compiler,
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: argv.runs,
+          },
+          evmVersion: argv.evm,
+          viaIR: argv.ir,
+          outputSelection: { '*': { '*': ['storageLayout'] } },
+        },
       },
-      evmVersion: argv.evm,
-      viaIR: argv.ir,
-      outputSelection: { '*': { '*': ['storageLayout'] } },
+      // Experimental: use with `--build-profile slang`. slang always optimizes through LLVM: `runs` and `ir` do not apply.
+      slang: {
+        type: 'slang',
+        version: argv.compiler,
+        settings: {
+          evmVersion: argv.evm,
+          outputSelection: { '*': { '*': ['storageLayout'] } },
+        },
+      },
     },
   },
   networks: {

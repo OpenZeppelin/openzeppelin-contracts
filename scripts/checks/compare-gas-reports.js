@@ -6,9 +6,24 @@ import chalk from 'chalk';
 import { hideBin } from 'yargs/helpers';
 import yargs from 'yargs/yargs';
 
+// Base cost of a transaction that calls a contract (without value), per hardfork. The gas measurements cover the whole
+// transaction: this is deduced from them so that they reflect the cost of the code being tested.
+const CALL_BASE_COST = {
+  cancun: 21000,
+  prague: 21000,
+  osaka: 21000,
+  amsterdam: 15000,
+};
+
 const { argv } = yargs(hideBin(process.argv))
   .env('')
   .options({
+    // Hardfork of the network the reports were measured on. Same option (and env variable) as in hardhat.config.ts.
+    hardfork: {
+      type: 'string',
+      choices: Object.keys(CALL_BASE_COST),
+      default: 'amsterdam',
+    },
     style: {
       type: 'string',
       choices: ['shell', 'markdown'],
@@ -28,8 +43,7 @@ const { argv } = yargs(hideBin(process.argv))
     },
   });
 
-// Deduce base tx cost from the percentage denominator
-const BASE_TX_COST = 21000;
+const BASE_TX_COST = CALL_BASE_COST[argv.hardfork];
 
 // Utilities
 const variation = (current, previous, offset = 0) => ({
