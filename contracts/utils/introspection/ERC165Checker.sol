@@ -131,7 +131,7 @@ library ERC165Checker {
 
         assembly ("memory-safe") {
             mstore(0x00, selector)
-            mstore(0x04, interfaceId)
+            mstore(0x04, and(interfaceId, shl(224, not(0))))
             success := staticcall(30000, account, 0x00, 0x24, 0x00, 0x20)
             supported := and(
                 gt(returndatasize(), 0x1F), // we have at least 32 bytes of returndata
