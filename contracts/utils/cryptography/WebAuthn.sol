@@ -134,6 +134,11 @@ library WebAuthn {
         uint256 typeIndex
     ) private pure returns (bool success) {
         if (bytes(clientDataJSON).length < Math.saturatingAdd(typeIndex, 21)) return false;
+        // The type field must be the first `"type":"` field in the JSON, delimited as an object
+        // field. Otherwise a caller-provided `typeIndex` could point at an arbitrary copy of the
+        // expected bytes embedded elsewhere in the signed JSON (L-02).
+        // solhint-disable-next-line quotes
+        if (!_isFirstDelimitedField(bytes(clientDataJSON), bytes('"type":"'), typeIndex, 21)) return false;
         assembly ("memory-safe") {
             success := eq(
                 // get 32 bytes starting at index typeIndex in clientDataJSON, and keep the leftmost 21 bytes
@@ -156,6 +161,18 @@ library WebAuthn {
     ) private pure returns (bool) {
         // solhint-disable-next-line quotes
         string memory expectedChallenge = string.concat('"challenge":"', Base64.encodeURL(challenge), '"');
+        // The challenge field must be the first `"challenge":"` field in the JSON, delimited as an
+        // object field. Otherwise a caller-provided `challengeIndex` could point at an arbitrary copy
+        // of the expected bytes embedded elsewhere in the signed JSON (L-02).
+        if (
+            !_isFirstDelimitedField(
+                bytes(clientDataJSON),
+                // solhint-disable-next-line quotes
+                bytes('"challenge":"'),
+                challengeIndex,
+                bytes(expectedChallenge).length
+            )
+        ) return false;
         string memory actualChallenge = string(
             Bytes.slice(
                 bytes(clientDataJSON),
@@ -165,6 +182,82 @@ library WebAuthn {
         );
 
         return Strings.equal(actualChallenge, expectedChallenge);
+    }
+
+    /**
+     * @dev Returns true if `index` points at the first occurrence of the JSON field starting with
+     * `fieldPrefix` (e.g. `"type":"`) in `json`, and the field — `valueLength` bytes starting at
+     * `index` — is delimited as an object field, i.e. preceded by `{` or `,` and followed by `,` or
+     * `}`. Insignificant whitespace as defined by RFC 8259 (space, tab, CR, LF) is allowed on
+     * both sides of the field, between the delimiters and the field.
+     *
+     * Verification interprets the signed `clientDataJSON` through caller-provided indices. Without
+     * this check, an index could point at an arbitrary copy of the expected bytes embedded
+     * elsewhere in the JSON (e.g. inside another field's value, or in a duplicate field shadowing
+     * the real one), so verification would pass even though the actual field holds a different
+     * value. Requiring the first, delimited occurrence makes verification interpret the actual
+     * field instead of a caller-chosen substring.
+     */
+    function _isFirstDelimitedField(
+        bytes memory json,
+        bytes memory fieldPrefix,
+        uint256 index,
+        uint256 valueLength
+    ) private pure returns (bool) {
+        uint256 end = Math.saturatingAdd(index, valueLength);
+        // The field must be preceded by `{` or `,` and followed by `,` or `}`, allowing
+        // RFC 8259 insignificant whitespace between the delimiters and the field.
+        if (index == 0 || end >= json.length) return false;
+        uint256 beforePos = index;
+        while (beforePos > 0 && _isJSONWhitespace(json[beforePos - 1])) {
+            --beforePos;
+        }
+        if (beforePos == 0) return false;
+        bytes1 before = json[beforePos - 1];
+        if (before != 0x7b && before != 0x2c) return false; // "{" or ","
+        uint256 afterPos = end;
+        while (afterPos < json.length && _isJSONWhitespace(json[afterPos])) {
+            ++afterPos;
+        }
+        if (afterPos >= json.length) return false;
+        bytes1 following = json[afterPos];
+        if (following != 0x2c && following != 0x7d) return false; // "," or "}"
+        // The field must be the first occurrence of its name in the JSON.
+        return _hasNoEarlierOccurrence(json, fieldPrefix, index);
+    }
+
+    /**
+     * @dev Returns true if `b` is insignificant whitespace as defined by RFC 8259: space, tab,
+     * carriage return or line feed.
+     */
+    function _isJSONWhitespace(bytes1 b) private pure returns (bool) {
+        return b == 0x20 || b == 0x09 || b == 0x0a || b == 0x0d; // " ", "\t", "\n", "\r"
+    }
+
+    /**
+     * @dev Returns true if `needle` does not occur in `data` at any index smaller than `index`.
+     * Combined with a value match at `index`, this establishes that `index` is the first occurrence
+     * of `needle` in `data`. Only positions before `index` are scanned.
+     */
+    function _hasNoEarlierOccurrence(
+        bytes memory data,
+        bytes memory needle,
+        uint256 index
+    ) private pure returns (bool) {
+        if (needle.length == 0 || data.length < needle.length) return true;
+        uint256 limit = data.length - needle.length + 1;
+        if (index < limit) limit = index;
+        for (uint256 i = 0; i < limit; ++i) {
+            bool found = true;
+            for (uint256 j = 0; j < needle.length; ++j) {
+                if (data[i + j] != needle[j]) {
+                    found = false;
+                    break;
+                }
+            }
+            if (found) return false;
+        }
+        return true;
     }
 
     /**
