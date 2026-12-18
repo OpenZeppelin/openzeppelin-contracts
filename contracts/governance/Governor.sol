@@ -150,26 +150,24 @@ abstract contract Governor is Context, ERC165, EIP712, Nonces, IGovernor, IERC72
             return ProposalState.Canceled;
         }
 
+        if (proposalEta(proposalId) != 0) {
+            return ProposalState.Queued;
+        }
+
         uint256 snapshot = proposalSnapshot(proposalId);
 
         require(snapshot != 0, GovernorNonexistentProposal(proposalId));
 
         uint256 currentTimepoint = clock();
 
-        if (snapshot >= currentTimepoint) {
+        if (currentTimepoint <= snapshot) {
             return ProposalState.Pending;
-        }
-
-        uint256 deadline = proposalDeadline(proposalId);
-
-        if (deadline >= currentTimepoint) {
+        } else if (currentTimepoint <= proposalDeadline(proposalId)) {
             return ProposalState.Active;
         } else if (!_quorumReached(proposalId) || !_voteSucceeded(proposalId)) {
             return ProposalState.Defeated;
-        } else if (proposalEta(proposalId) == 0) {
-            return ProposalState.Succeeded;
         } else {
-            return ProposalState.Queued;
+            return ProposalState.Succeeded;
         }
     }
 

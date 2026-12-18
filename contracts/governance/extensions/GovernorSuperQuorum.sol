@@ -50,10 +50,8 @@ abstract contract GovernorSuperQuorum is Governor {
         (, uint256 forVotes, ) = proposalVotes(proposalId);
         if (forVotes < superQuorum(proposalSnapshot(proposalId)) || !_voteSucceeded(proposalId)) {
             return ProposalState.Active;
-        } else if (proposalEta(proposalId) == 0) {
-            return ProposalState.Succeeded;
         } else {
-            return ProposalState.Queued;
+            return ProposalState.Succeeded;
         }
     }
 }
