@@ -237,27 +237,21 @@ library TransientSlot {
 
     /**
      * @dev Store `value` at location `slot` in transient storage.
-     *
-     * NOTE: `value` is intentionally written without cleaning: Solidity only produces `bool` values of `0` or `1`, so
-     * no cast or other expression can leave dirty bits in a `bool` (only inline assembly can).
      */
     function tstore(BooleanSlot slot, bool value) internal {
         assembly ("memory-safe") {
-            tstore(slot, value)
+            tstore(slot, iszero(iszero(value)))
         }
     }
 
     /**
      * @dev Store `value` in the transient slot reserved by `self`.
-     *
-     * NOTE: `value` is intentionally written without cleaning: Solidity only produces `bool` values of `0` or `1`, so
-     * no cast or other expression can leave dirty bits in a `bool` (only inline assembly can).
      */
     function tstore(TBoolean storage self, bool value) internal {
         assembly ("memory-safe") {
             // Reservations grow down from the top of the transient space, away from the `transient`
             // variables that the compiler allocates from slot 0.
-            tstore(not(self.slot), value)
+            tstore(not(self.slot), iszero(iszero(value)))
         }
     }
 

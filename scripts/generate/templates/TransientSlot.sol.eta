@@ -99,31 +99,21 @@ library TransientSlot {
 
     /**
      * @dev Store `value` at location `slot` in transient storage.
-<% if (type == 'bool') { -%>
-     *
-     * NOTE: `value` is intentionally written without cleaning: Solidity only produces `bool` values of `0` or `1`, so
-     * no cast or other expression can leave dirty bits in a `bool` (only inline assembly can).
-<% } -%>
      */
     function tstore(<%= name %>Slot slot, <%= type %> value) internal {
         assembly ("memory-safe") {
-            tstore(slot, <%= type == 'address' ? it.sanitize.address('value') : 'value' %>)
+            tstore(slot, <%= it.sanitize[type]?.('value') ?? 'value' %>)
         }
     }
 
     /**
      * @dev Store `value` in the transient slot reserved by `self`.
-<% if (type == 'bool') { -%>
-     *
-     * NOTE: `value` is intentionally written without cleaning: Solidity only produces `bool` values of `0` or `1`, so
-     * no cast or other expression can leave dirty bits in a `bool` (only inline assembly can).
-<% } -%>
      */
     function tstore(T<%= name %> storage self, <%= type %> value) internal {
         assembly ("memory-safe") {
             // Reservations grow down from the top of the transient space, away from the `transient`
             // variables that the compiler allocates from slot 0.
-            tstore(not(self.slot), <%= type == 'address' ? it.sanitize.address('value') : 'value' %>)
+            tstore(not(self.slot), <%= it.sanitize[type]?.('value') ?? 'value' %>)
         }
     }
 <% } -%>

@@ -2,4 +2,4 @@
 'openzeppelin-solidity': patch
 ---
 
-`TransientSlot`: `tstore` now cleans `address` values before writing them.
+`TransientSlot`: `tstore` now cleans `address` and `bool` values before writing them.
