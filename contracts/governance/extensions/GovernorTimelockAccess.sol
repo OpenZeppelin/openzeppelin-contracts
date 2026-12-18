@@ -258,13 +258,11 @@ abstract contract GovernorTimelockAccess is Governor {
         ExecutionPlan storage plan = _executionPlan[proposalId];
 
         for (uint256 i = 0; i < targets.length; ++i) {
-            (bool controlled, bool withDelay, uint32 nonce) = _getManagerData(plan, i);
+            (bool controlled, , uint32 nonce) = _getManagerData(plan, i);
             if (controlled) {
+                // For operations planned without delay, `nonce` is 0: this ensures no schedule was consumed.
                 uint32 executedNonce = _manager.execute{value: values[i]}(targets[i], calldatas[i]);
-                require(
-                    !withDelay || executedNonce == nonce,
-                    GovernorMismatchedNonce(proposalId, nonce, executedNonce)
-                );
+                require(executedNonce == nonce, GovernorMismatchedNonce(proposalId, nonce, executedNonce));
             } else {
                 (bool success, bytes memory returndata) = targets[i].call{value: values[i]}(calldatas[i]);
                 Address.verifyCallResult(success, returndata);
