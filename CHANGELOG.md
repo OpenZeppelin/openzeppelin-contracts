@@ -1,5 +1,14 @@
 # Changelog
 
+
+## 5.8.0-rc.1 (2026-12-18)
+
+- `ERC165Checker`: Fix `supportsInterface`, `supportsERC165InterfaceUnchecked` and related functions returning `false` when `interfaceId` has dirty lower bits.
+- `MessageHashUtils`: Fix `toDomainSeparator` producing an incorrect hash when `verifyingContract` has dirty upper bits.
+- `Packing`: Fix the `extract_*` and `replace_*` functions returning incorrect results when `offset` has dirty upper bits.
+- `RLP`: Fix `encode(address)` producing a corrupted prefix when the input has dirty upper bits.
+- `TransientSlot`: `tstore` now cleans `address` and `bool` values before writing them.
+
 ## 5.8.0-rc.0 (2026-12-07)
 
 ### Breaking changes
