@@ -74,6 +74,15 @@ contract RLPTest is Test {
         assertEq(RLP.encoder().push(input).encode(), RLP.encode(list));
     }
 
+    function testEncodeDirtyAddress(address input, uint96 dirt) external pure {
+        address dirty;
+        assembly ("memory-safe") {
+            dirty := or(input, shl(160, dirt))
+        }
+
+        assertEq(RLP.encode(dirty), abi.encodePacked(bytes1(0x94), input));
+    }
+
     function testEncodeUint256(uint256 input) external pure {
         bytes[] memory list = new bytes[](1);
         list[0] = RLP.encode(input);

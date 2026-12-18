@@ -25,6 +25,13 @@ contract MessageHashUtilsTest is Test {
         );
     }
 
+    function testToDomainSeparatorDirtyVerifyingContract(address verifyingContract) external pure {
+        assertEq(
+            MessageHashUtils.toDomainSeparator(0x0f, bytes32(0), bytes32(0), 1, verifyingContract, bytes32(0)),
+            MessageHashUtils.toDomainSeparator(0x0f, bytes32(0), bytes32(0), 1, _dirty(verifyingContract), bytes32(0))
+        );
+    }
+
     function _dirty(address input) private pure returns (address output) {
         assembly ("memory-safe") {
             output := or(input, shl(160, not(0)))

@@ -200,7 +200,7 @@ library TransientSlot {
      */
     function tstore(AddressSlot slot, address value) internal {
         assembly ("memory-safe") {
-            tstore(slot, value)
+            tstore(slot, and(value, shr(96, not(0))))
         }
     }
 
@@ -211,7 +211,7 @@ library TransientSlot {
         assembly ("memory-safe") {
             // Reservations grow down from the top of the transient space, away from the `transient`
             // variables that the compiler allocates from slot 0.
-            tstore(not(self.slot), value)
+            tstore(not(self.slot), and(value, shr(96, not(0))))
         }
     }
 
@@ -240,7 +240,7 @@ library TransientSlot {
      */
     function tstore(BooleanSlot slot, bool value) internal {
         assembly ("memory-safe") {
-            tstore(slot, value)
+            tstore(slot, iszero(iszero(value)))
         }
     }
 
@@ -251,7 +251,7 @@ library TransientSlot {
         assembly ("memory-safe") {
             // Reservations grow down from the top of the transient space, away from the `transient`
             // variables that the compiler allocates from slot 0.
-            tstore(not(self.slot), value)
+            tstore(not(self.slot), iszero(iszero(value)))
         }
     }
 
