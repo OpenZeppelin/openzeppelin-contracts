@@ -178,9 +178,10 @@ library TrieProof {
                         (currentNodeId, currentNodeIdLength) = _getNodeId(childNode);
                         keyIndex += pathRemainderLength;
 
-                        if (currentNodeIdLength == 32 || _match(childNode, proof_, i + 1)) {
-                            break;
-                        }
+                        if (currentNodeIdLength == 32) break;
+                        // Inline children must be RLP lists.
+                        if (!_isList(childNode)) return (_emptyBytesMemory(), ProofError.INVALID_PROOF);
+                        if (_match(childNode, proof_, i + 1)) break;
                         decoded = childNode.readList();
                     } else if (prefix <= uint8(Prefix.LEAF_ODD)) {
                         // Eq to: prefix == LEAF_EVEN || prefix == LEAF_ODD
