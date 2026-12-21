@@ -5,10 +5,11 @@ pragma solidity ^0.8.31;
 
 import {ERC7579Utils, Mode, CallType, ExecType} from "../account/utils/draft-ERC7579Utils.sol";
 import {IERC7786GatewaySource, IERC7786Recipient} from "../interfaces/IERC7786.sol";
-import {ERC721Holder} from "../token/ERC721/utils/ERC721Holder.sol";
-import {ERC1155Holder} from "../token/ERC1155/utils/ERC1155Holder.sol";
+import {IERC721Receiver} from "../token/ERC721/IERC721Receiver.sol";
+import {IERC1155Receiver} from "../token/ERC1155/IERC1155Receiver.sol";
 import {Bytes} from "../utils/Bytes.sol";
 import {InteroperableAddress} from "../utils/draft-InteroperableAddress.sol";
+import {IERC165, ERC165} from "../utils/introspection/ERC165.sol";
 import {ERC7786Recipient} from "./ERC7786Recipient.sol";
 
 /**
@@ -18,7 +19,7 @@ import {ERC7786Recipient} from "./ERC7786Recipient.sol";
  * A {CrosschainRemoteExecutor} address can be seen as the local identity of a remote executor on another chain. It
  * holds assets and permissions for the sake of its controller.
  */
-contract CrosschainRemoteExecutor is IERC7786Recipient, ERC7786Recipient, ERC721Holder, ERC1155Holder {
+contract CrosschainRemoteExecutor is IERC7786Recipient, ERC7786Recipient, ERC165, IERC721Receiver, IERC1155Receiver {
     using Bytes for bytes;
     using ERC7579Utils for *;
 
@@ -40,6 +41,32 @@ contract CrosschainRemoteExecutor is IERC7786Recipient, ERC7786Recipient, ERC721
 
     /// @dev Accepts native currency sent to the executor, such as withdrawal payouts.
     receive() external payable virtual {}
+
+    /// @inheritdoc IERC165
+    function supportsInterface(bytes4 interfaceId) public view virtual override(IERC165, ERC165) returns (bool) {
+        return interfaceId == type(IERC1155Receiver).interfaceId || super.supportsInterface(interfaceId);
+    }
+
+    /// @inheritdoc IERC721Receiver
+    function onERC721Received(address, address, uint256, bytes memory) public virtual returns (bytes4) {
+        return this.onERC721Received.selector;
+    }
+
+    /// @inheritdoc IERC1155Receiver
+    function onERC1155Received(address, address, uint256, uint256, bytes memory) public virtual returns (bytes4) {
+        return this.onERC1155Received.selector;
+    }
+
+    /// @inheritdoc IERC1155Receiver
+    function onERC1155BatchReceived(
+        address,
+        address,
+        uint256[] memory,
+        uint256[] memory,
+        bytes memory
+    ) public virtual returns (bytes4) {
+        return this.onERC1155BatchReceived.selector;
+    }
 
     /// @dev Accessor that returns the address of the gateway used by this remote executor.
     function gateway() public view virtual returns (address) {
