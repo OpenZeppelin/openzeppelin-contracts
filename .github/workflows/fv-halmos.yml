@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Use the pinned submodule commits: otherwise Foundry installs the dependencies itself, at their latest tag.
+          submodules: recursive
       - name: Set up environment
         uses: ./.github/actions/setup
         with:

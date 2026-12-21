@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.5.0) (utils/ReentrancyGuardTransient.sol)
 
-pragma solidity ^0.8.24;
+pragma solidity ^0.9.0;
 
 import {TransientSlot} from "./TransientSlot.sol";
 

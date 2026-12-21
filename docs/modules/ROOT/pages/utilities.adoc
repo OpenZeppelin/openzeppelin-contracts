@@ -586,7 +586,7 @@ Consider this example for using and safely updating Delays:
 [source,solidity]
 ----
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.27;
+pragma solidity ^0.9.0;
 
 import {Time} from "contracts/utils/types/Time.sol";
 

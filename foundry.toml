@@ -1,5 +1,5 @@
 [profile.default]
-solc_version = '0.8.35'
+solc_version = '0.9.0'
 evm_version = 'osaka'
 optimizer = true
 optimizer_runs = 200

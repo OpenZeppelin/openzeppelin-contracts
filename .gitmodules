@@ -4,7 +4,9 @@
 	url = https://github.com/foundry-rs/forge-std
 [submodule "lib/erc4626-tests"]
 	path = lib/erc4626-tests
-	url = https://github.com/a16z/erc4626-tests.git
+	url = https://github.com/Amxx/erc4626-tests.git
+	branch = support-solc-0.9
 [submodule "lib/halmos-cheatcodes"]
 	path = lib/halmos-cheatcodes
-	url = https://github.com/a16z/halmos-cheatcodes
+	url = https://github.com/Amxx/halmos-cheatcodes
+	branch = support-solc-0.9
