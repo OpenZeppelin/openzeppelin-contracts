@@ -4,7 +4,7 @@
 pragma solidity ^0.8.31;
 
 import {ERC7579Utils, Mode, CallType, ExecType} from "../account/utils/draft-ERC7579Utils.sol";
-import {IERC7786GatewaySource} from "../interfaces/IERC7786.sol";
+import {IERC7786GatewaySource, IERC7786Recipient} from "../interfaces/IERC7786.sol";
 import {IERC721Receiver} from "../token/ERC721/IERC721Receiver.sol";
 import {IERC1155Receiver} from "../token/ERC1155/IERC1155Receiver.sol";
 import {Bytes} from "../utils/Bytes.sol";
@@ -19,7 +19,7 @@ import {ERC7786Recipient} from "./ERC7786Recipient.sol";
  * A {CrosschainRemoteExecutor} address can be seen as the local identity of a remote executor on another chain. It
  * holds assets and permissions for the sake of its controller.
  */
-contract CrosschainRemoteExecutor is ERC7786Recipient, ERC165, IERC721Receiver, IERC1155Receiver {
+contract CrosschainRemoteExecutor is IERC7786Recipient, ERC7786Recipient, ERC165, IERC721Receiver, IERC1155Receiver {
     using Bytes for bytes;
     using ERC7579Utils for *;
 
