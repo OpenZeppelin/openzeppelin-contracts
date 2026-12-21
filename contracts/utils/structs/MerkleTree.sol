@@ -174,9 +174,16 @@ library MerkleTree {
     }
 
     /**
-     * @dev Change the value of the leaf at position `index` from `oldValue` to `newValue`. Returns the recomputed "old"
-     * root (before the update) and "new" root (after the update). The caller must verify that the reconstructed old
-     * root is the last known one.
+     * @dev Change the value of a leaf from `oldValue` to `newValue`. Returns the recomputed "old" root (before the
+     * update) and "new" root (after the update). The caller must verify that the reconstructed old root is the last
+     * known one.
+     *
+     * The `index` of the leaf is used to locate where its path to the root meets the path of the last inserted leaf,
+     * so that the cached nodes of the tree can be checked and kept up to date.
+     *
+     * WARNING: With a commutative hashing function, the root does not commit to the position of the leaves. A
+     * successful update only guarantees that a leaf with value `oldValue` was present in the tree, not that it was
+     * located at `index`. Do not rely on `index` to restrict which leaf can be updated.
      *
      * The `proof` must be an up-to-date inclusion proof for the leaf being updated. This means that this function is
      * vulnerable to front-running. Any {push} or {update} operation (that changes the root of the tree) would render
@@ -197,11 +204,18 @@ library MerkleTree {
     }
 
     /**
-     * @dev Change the value of the leaf at position `index` from `oldValue` to `newValue`. Returns the recomputed "old"
-     * root (before the update) and "new" root (after the update). The caller must verify that the reconstructed old
-     * root is the last known one.
+     * @dev Change the value of a leaf from `oldValue` to `newValue`. Returns the recomputed "old" root (before the
+     * update) and "new" root (after the update). The caller must verify that the reconstructed old root is the last
+     * known one.
      *
-     * The `proof` must be an up-to-date inclusion proof for the leaf being update. This means that this function is
+     * The `index` of the leaf is used to locate where its path to the root meets the path of the last inserted leaf,
+     * so that the cached nodes of the tree can be checked and kept up to date.
+     *
+     * WARNING: With a commutative hashing function, the root does not commit to the position of the leaves. A
+     * successful update only guarantees that a leaf with value `oldValue` was present in the tree, not that it was
+     * located at `index`. Do not rely on `index` to restrict which leaf can be updated.
+     *
+     * The `proof` must be an up-to-date inclusion proof for the leaf being updated. This means that this function is
      * vulnerable to front-running. Any {push} or {update} operation (that changes the root of the tree) would render
      * all "in flight" updates invalid.
      *
@@ -238,13 +252,20 @@ library MerkleTree {
                 lastIndex >>= 1;
                 currentIndex >>= 1;
 
-                if (isLeft && currentIndex == lastIndex) {
+                bytes32 sibling = proof[i];
+
+                // If the parent is on the path of the last leaf, the left child is cached in `sides`. Check it
+                // against the proof, and refresh it if it is the node being updated.
+                if (currentIndex == lastIndex) {
                     StorageSlot.Bytes32Slot storage side = Arrays.unsafeAccess(sides, i);
-                    require(side.value == currentLevelHashOld, MerkleTreeUpdateInvalidProof());
-                    side.value = currentLevelHashNew;
+                    if (isLeft) {
+                        require(side.value == currentLevelHashOld, MerkleTreeUpdateInvalidProof());
+                        side.value = currentLevelHashNew;
+                    } else {
+                        require(side.value == sibling, MerkleTreeUpdateInvalidProof());
+                    }
                 }
 
-                bytes32 sibling = proof[i];
                 currentLevelHashOld = fnHash(
                     isLeft ? currentLevelHashOld : sibling,
                     isLeft ? sibling : currentLevelHashOld
