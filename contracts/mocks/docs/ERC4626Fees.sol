@@ -66,6 +66,8 @@ abstract contract ERC4626Fees is ERC4626 {
         uint256 fee = _feeOnRaw(assets, _exitFeeBasisPoints());
         address recipient = _exitFeeRecipient();
 
+        // Pay the fee before sending the assets, so that `receiver` can only reenter once the vault is settled. The
+        // fee recipient gets control before the shares are burned, so it must be trusted not to reenter the vault.
         if (fee > 0 && recipient != address(this)) {
             _transferOut(recipient, fee);
         }
