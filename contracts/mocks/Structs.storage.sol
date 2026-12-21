@@ -49,6 +49,7 @@ contract EnumerableMapStorageLayout {
     EnumerableMap.AddressToBytes32Map private _addressToBytes32Map;
     EnumerableMap.Bytes32ToUintMap private _bytes32ToUintMap;
     EnumerableMap.Bytes32ToAddressMap private _bytes32ToAddressMap;
+    EnumerableMap.Bytes32ToBytes32Map private _bytes32ToBytes32Map;
     EnumerableMap.Bytes4ToAddressMap private _bytes4ToAddressMap;
     EnumerableMap.BytesToBytesMap private _bytesToBytesMap;
 }
