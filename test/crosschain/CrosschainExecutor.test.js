@@ -224,5 +224,11 @@ describe('CrosschainRemoteController & CrosschainRemoteExecutor', function () {
       await token.$_mint(this.mock, 1n, 10n, '0x');
       await expect(token.balanceOf(this.mock, 1n)).to.eventually.equal(10n);
     });
+
+    it('ERC-1155 batch transfer', async function () {
+      const token = await ethers.deployContract('$ERC1155', ['https://token.com/']);
+      await token.$_mintBatch(this.mock, [1n, 2n], [10n, 20n], '0x');
+      await expect(token.balanceOfBatch([this.mock, this.mock], [1n, 2n])).to.eventually.deep.equal([10n, 20n]);
+    });
   });
 });
