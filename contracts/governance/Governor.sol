@@ -3,8 +3,8 @@
 
 pragma solidity ^0.8.31;
 
-import {IERC721Receiver} from "../token/ERC721/IERC721Receiver.sol";
-import {IERC1155Receiver} from "../token/ERC1155/IERC1155Receiver.sol";
+import {ERC721Holder} from "../token/ERC721/utils/ERC721Holder.sol";
+import {ERC1155Holder} from "../token/ERC1155/utils/ERC1155Holder.sol";
 import {Address} from "../utils/Address.sol";
 import {EIP712} from "../utils/cryptography/EIP712.sol";
 import {SignatureChecker} from "../utils/cryptography/SignatureChecker.sol";
@@ -24,7 +24,7 @@ import {IGovernor, IERC6372} from "./IGovernor.sol";
  * - A voting module must implement {_getVotes}
  * - Additionally, {votingPeriod}, {votingDelay}, and {quorum} must also be implemented
  */
-abstract contract Governor is ERC165, EIP712, Nonces, IGovernor, IERC721Receiver, IERC1155Receiver {
+abstract contract Governor is ERC165, ERC1155Holder, ERC721Holder, EIP712, Nonces, IGovernor {
     using DoubleEndedQueue for DoubleEndedQueue.Bytes32Deque;
 
     bytes32 public constant BALLOT_TYPEHASH = keccak256(
@@ -84,11 +84,12 @@ abstract contract Governor is ERC165, EIP712, Nonces, IGovernor, IERC721Receiver
     }
 
     /// @inheritdoc IERC165
-    function supportsInterface(bytes4 interfaceId) public view virtual override(IERC165, ERC165) returns (bool) {
+    function supportsInterface(
+        bytes4 interfaceId
+    ) public view virtual override(IERC165, ERC165, ERC1155Holder) returns (bool) {
         return
             interfaceId == type(IGovernor).interfaceId ||
             interfaceId == type(IGovernor).interfaceId ^ IGovernor.getProposalId.selector ||
-            interfaceId == type(IERC1155Receiver).interfaceId ||
             super.supportsInterface(interfaceId);
     }
 
@@ -662,18 +663,29 @@ abstract contract Governor is ERC165, EIP712, Nonces, IGovernor, IERC721Receiver
      * @dev See {IERC721Receiver-onERC721Received}.
      * Receiving tokens is disabled if the governance executor is other than the governor itself (eg. when using with a timelock).
      */
-    function onERC721Received(address, address, uint256, bytes memory) public virtual returns (bytes4) {
+    function onERC721Received(
+        address operator,
+        address from,
+        uint256 tokenId,
+        bytes memory data
+    ) public virtual override returns (bytes4) {
         require(_executor() == address(this), GovernorDisabledDeposit());
-        return this.onERC721Received.selector;
+        return super.onERC721Received(operator, from, tokenId, data);
     }
 
     /**
      * @dev See {IERC1155Receiver-onERC1155Received}.
      * Receiving tokens is disabled if the governance executor is other than the governor itself (eg. when using with a timelock).
      */
-    function onERC1155Received(address, address, uint256, uint256, bytes memory) public virtual returns (bytes4) {
+    function onERC1155Received(
+        address operator,
+        address from,
+        uint256 id,
+        uint256 value,
+        bytes memory data
+    ) public virtual override returns (bytes4) {
         require(_executor() == address(this), GovernorDisabledDeposit());
-        return this.onERC1155Received.selector;
+        return super.onERC1155Received(operator, from, id, value, data);
     }
 
     /**
@@ -681,14 +693,14 @@ abstract contract Governor is ERC165, EIP712, Nonces, IGovernor, IERC721Receiver
      * Receiving tokens is disabled if the governance executor is other than the governor itself (eg. when using with a timelock).
      */
     function onERC1155BatchReceived(
-        address,
-        address,
-        uint256[] memory,
-        uint256[] memory,
-        bytes memory
-    ) public virtual returns (bytes4) {
+        address operator,
+        address from,
+        uint256[] memory ids,
+        uint256[] memory values,
+        bytes memory data
+    ) public virtual override returns (bytes4) {
         require(_executor() == address(this), GovernorDisabledDeposit());
-        return this.onERC1155BatchReceived.selector;
+        return super.onERC1155BatchReceived(operator, from, ids, values, data);
     }
 
     /**

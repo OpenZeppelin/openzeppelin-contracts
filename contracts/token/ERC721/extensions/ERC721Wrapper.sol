@@ -5,6 +5,7 @@ pragma solidity ^0.8.31;
 
 import {IERC721, ERC721} from "../ERC721.sol";
 import {IERC721Receiver} from "../IERC721Receiver.sol";
+import {ERC721Holder} from "../utils/ERC721Holder.sol";
 
 /**
  * @dev Extension of the ERC-721 token contract to support token wrapping.
@@ -13,7 +14,7 @@ import {IERC721Receiver} from "../IERC721Receiver.sol";
  * useful in conjunction with other modules. For example, combining this wrapping mechanism with {ERC721Votes} will allow
  * the wrapping of an existing "basic" ERC-721 into a governance token.
  */
-abstract contract ERC721Wrapper is ERC721, IERC721Receiver {
+abstract contract ERC721Wrapper is ERC721, ERC721Holder {
     IERC721 private immutable _underlying;
 
     /**
@@ -72,7 +73,12 @@ abstract contract ERC721Wrapper is ERC721, IERC721Receiver {
      * WARNING: Doesn't work with unsafe transfers (eg. {IERC721-transferFrom}). Use {ERC721Wrapper-_recover}
      * for recovering in that scenario.
      */
-    function onERC721Received(address, address from, uint256 tokenId, bytes memory) public virtual returns (bytes4) {
+    function onERC721Received(
+        address,
+        address from,
+        uint256 tokenId,
+        bytes memory
+    ) public virtual override returns (bytes4) {
         if (address(underlying()) != msg.sender) {
             revert ERC721UnsupportedToken(msg.sender);
         }
