@@ -15,6 +15,14 @@ import {ERC3009} from "./draft-ERC3009.sol";
  * different keys are independent and can be submitted in parallel without ordering constraints, while nonces
  * sharing the same key must be used sequentially. This is unlike {ERC20Permit} which uses a single global
  * sequential nonce.
+ *
+ * WARNING: This contract does not track used authorizations the same way {ERC3009} does. {ERC3009} records each
+ * used (or canceled) nonce in a dedicated mapping, while this contract relies on the sequential counters of
+ * {NoncesKeyed}. These two states are independent: upgrading a proxy from {ERC3009} to this contract (or the
+ * other way around) does not carry the record of consumed authorizations over. Signed authorizations that were
+ * already used or canceled before the upgrade may become valid again and be replayed if they have not expired.
+ * Such an upgrade should only be performed if no such authorization remains valid (e.g. after all
+ * previously signed `validBefore` deadlines have passed), or if the EIP-712 domain is changed.
  */
 abstract contract ERC20TransferAuthorization is ERC3009, NoncesKeyed {
     /**
