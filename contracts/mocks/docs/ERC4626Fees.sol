@@ -66,11 +66,11 @@ abstract contract ERC4626Fees is ERC4626 {
         uint256 fee = _feeOnRaw(assets, _exitFeeBasisPoints());
         address recipient = _exitFeeRecipient();
 
-        super._withdraw(caller, receiver, owner, assets, shares);
-
         if (fee > 0 && recipient != address(this)) {
             _transferOut(recipient, fee);
         }
+
+        super._withdraw(caller, receiver, owner, assets, shares);
     }
 
     // === Fee configuration ===
