@@ -221,12 +221,16 @@ abstract contract MultiSignerERC7913 is AbstractSigner {
      * Requirements:
      *
      * * The `signature` must be encoded as `abi.encode(signers, signatures)`.
+     *
+     * NOTE: Always returns false if the {threshold} is 0, which is the case when the signers and threshold were
+     * never initialized (e.g. an EIP-7702 delegate that was not set up yet).
      */
     function _rawSignatureValidation(
         bytes32 hash,
         bytes calldata signature
     ) internal view virtual override returns (bool) {
         if (signature.length == 0) return false; // For ERC-7739 compatibility
+        if (threshold() == 0) return false; // Uninitialized
         (bool success, bytes[] calldata signers, bytes[] calldata signatures) = _tryDecodeMultisignatureCalldata(
             signature
         );

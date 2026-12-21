@@ -126,6 +126,28 @@ describe('AccountMultiSigner', function () {
     shouldBehaveLikeERC7821();
   });
 
+  describe('Uninitialized (EIP-7702 delegate)', function () {
+    beforeEach(async function () {
+      this.mock = await this.helper.newAccount(
+        '$AccountMultiSignerMock',
+        [[signerECDSA1.address], 1, 'AccountMultiSigner', '1'],
+        {
+          eip7702signer: ethers.Wallet.createRandom(ethers.provider),
+        },
+      );
+      await this.other.sendTransaction({ to: ethers.ZeroAddress, authorizationList: [this.mock.authorization] });
+    });
+
+    it('rejects empty multisignatures', async function () {
+      await expect(this.mock.threshold()).to.eventually.equal(0n);
+
+      const empty = ethers.AbiCoder.defaultAbiCoder().encode(['bytes[]', 'bytes[]'], [[], []]);
+      await expect(this.mock.$_rawSignatureValidation(ethers.ZeroHash, empty)).to.eventually.be.false;
+      await expect(this.mock.$_rawSignatureValidation(ethers.ZeroHash, ethers.zeroPadBytes('0x', 64))).to.eventually.be
+        .false;
+    });
+  });
+
   describe('Signer management', function () {
     beforeEach(async function () {
       this.signer = new NonNativeSigner(new MultiERC7913SigningKey([signerECDSA1, signerECDSA2]));

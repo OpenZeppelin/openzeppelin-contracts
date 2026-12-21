@@ -132,6 +132,28 @@ describe('AccountMultiSignerWeighted', function () {
     shouldBehaveLikeERC7821();
   });
 
+  describe('Uninitialized (EIP-7702 delegate)', function () {
+    beforeEach(async function () {
+      this.mock = await this.helper.newAccount(
+        '$AccountMultiSignerWeightedMock',
+        [[signerECDSA1.address], [1], 1, 'AccountMultiSignerWeighted', '1'],
+        {
+          eip7702signer: ethers.Wallet.createRandom(ethers.provider),
+        },
+      );
+      await this.other.sendTransaction({ to: ethers.ZeroAddress, authorizationList: [this.mock.authorization] });
+    });
+
+    it('rejects empty multisignatures', async function () {
+      await expect(this.mock.threshold()).to.eventually.equal(0n);
+
+      const empty = ethers.AbiCoder.defaultAbiCoder().encode(['bytes[]', 'bytes[]'], [[], []]);
+      await expect(this.mock.$_rawSignatureValidation(ethers.ZeroHash, empty)).to.eventually.be.false;
+      await expect(this.mock.$_rawSignatureValidation(ethers.ZeroHash, ethers.zeroPadBytes('0x', 64))).to.eventually.be
+        .false;
+    });
+  });
+
   describe('Weight management', function () {
     const signer1 = signerECDSA1.address;
     const signer2 = signerECDSA2.address;
