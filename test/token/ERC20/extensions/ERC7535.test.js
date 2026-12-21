@@ -500,6 +500,106 @@ describe('ERC7535', function () {
     });
   }
 
+  describe('ERC4626Fees', function () {
+    const feeBasisPoints = 500n; // 5%
+    const valueWithoutFees = 10_000n;
+    const fees = (valueWithoutFees * feeBasisPoints) / 10_000n;
+    const valueWithFees = valueWithoutFees + fees;
+
+    describe('input fees', function () {
+      beforeEach(async function () {
+        this.vault = await ethers.deployContract('$ERC7535FeesMock', [
+          name,
+          symbol,
+          feeBasisPoints,
+          this.other,
+          0n,
+          ethers.ZeroAddress,
+        ]);
+      });
+
+      it('deposit', async function () {
+        await expect(this.vault.previewDeposit(valueWithFees)).to.eventually.equal(valueWithoutFees);
+
+        const tx = this.vault.connect(this.holder).deposit(0n, this.recipient, { value: valueWithFees });
+
+        await expect(tx).to.changeEtherBalances(
+          ethers,
+          [this.holder, this.vault, this.other],
+          [-valueWithFees, valueWithoutFees, fees],
+        );
+        await expect(tx).to.changeTokenBalance(ethers, this.vault, this.recipient, valueWithoutFees);
+        await expect(tx)
+          .to.emit(this.vault, 'Deposit')
+          .withArgs(this.holder, this.recipient, valueWithFees, valueWithoutFees);
+      });
+
+      it('mint', async function () {
+        await expect(this.vault.previewMint(valueWithoutFees)).to.eventually.equal(valueWithFees);
+
+        const tx = this.vault.connect(this.holder).mint(valueWithoutFees, this.recipient, { value: valueWithFees });
+
+        await expect(tx).to.changeEtherBalances(
+          ethers,
+          [this.holder, this.vault, this.other],
+          [-valueWithFees, valueWithoutFees, fees],
+        );
+        await expect(tx).to.changeTokenBalance(ethers, this.vault, this.recipient, valueWithoutFees);
+        await expect(tx)
+          .to.emit(this.vault, 'Deposit')
+          .withArgs(this.holder, this.recipient, valueWithFees, valueWithoutFees);
+      });
+    });
+
+    describe('output fees', function () {
+      beforeEach(async function () {
+        this.vault = await ethers.deployContract('$ERC7535FeesMock', [
+          name,
+          symbol,
+          0n,
+          ethers.ZeroAddress,
+          feeBasisPoints,
+          this.other,
+        ]);
+
+        await setBalance(this.vault.target, valueWithFees);
+        await this.vault.$_mint(this.holder, valueWithFees);
+      });
+
+      it('redeem', async function () {
+        await expect(this.vault.previewRedeem(valueWithFees)).to.eventually.equal(valueWithoutFees);
+
+        const tx = this.vault.connect(this.holder).redeem(valueWithFees, this.recipient, this.holder);
+
+        await expect(tx).to.changeEtherBalances(
+          ethers,
+          [this.vault, this.recipient, this.other],
+          [-valueWithFees, valueWithoutFees, fees],
+        );
+        await expect(tx).to.changeTokenBalance(ethers, this.vault, this.holder, -valueWithFees);
+        await expect(tx)
+          .to.emit(this.vault, 'Withdraw')
+          .withArgs(this.holder, this.recipient, this.holder, valueWithoutFees, valueWithFees);
+      });
+
+      it('withdraw', async function () {
+        await expect(this.vault.previewWithdraw(valueWithoutFees)).to.eventually.equal(valueWithFees);
+
+        const tx = this.vault.connect(this.holder).withdraw(valueWithoutFees, this.recipient, this.holder);
+
+        await expect(tx).to.changeEtherBalances(
+          ethers,
+          [this.vault, this.recipient, this.other],
+          [-valueWithFees, valueWithoutFees, fees],
+        );
+        await expect(tx).to.changeTokenBalance(ethers, this.vault, this.holder, -valueWithFees);
+        await expect(tx)
+          .to.emit(this.vault, 'Withdraw')
+          .withArgs(this.holder, this.recipient, this.holder, valueWithoutFees, valueWithFees);
+      });
+    });
+  });
+
   // Yield scenario adapted from the ERC-4626 suite to the native asset.
   it('full vault: yield accrual via force-fed native asset', async function () {
     const vault = await ethers.deployContract('$ERC7535', [name, symbol]);
