@@ -128,6 +128,7 @@ describe('AccountMultiSigner', function () {
 
   describe('Uninitialized (EIP-7702 delegate)', function () {
     beforeEach(async function () {
+      // The constructor only sets up the delegate, so the delegating EOA starts with no signers and threshold 0
       this.mock = await this.helper.newAccount(
         '$AccountMultiSignerMock',
         [[signerECDSA1.address], 1, 'AccountMultiSigner', '1'],
@@ -135,16 +136,21 @@ describe('AccountMultiSigner', function () {
           eip7702signer: ethers.Wallet.createRandom(ethers.provider),
         },
       );
-      await this.other.sendTransaction({ to: ethers.ZeroAddress, authorizationList: [this.mock.authorization] });
+      await this.mock.deploy();
+    });
+
+    it('has no signers and a zero threshold', async function () {
+      await expect(this.mock.getSignerCount()).to.eventually.equal(0n);
+      await expect(this.mock.threshold()).to.eventually.equal(0n);
     });
 
     it('rejects empty multisignatures', async function () {
-      await expect(this.mock.threshold()).to.eventually.equal(0n);
-
+      const hash = ethers.hashMessage('Test message');
       const empty = ethers.AbiCoder.defaultAbiCoder().encode(['bytes[]', 'bytes[]'], [[], []]);
-      await expect(this.mock.$_rawSignatureValidation(ethers.ZeroHash, empty)).to.eventually.be.false;
-      await expect(this.mock.$_rawSignatureValidation(ethers.ZeroHash, ethers.zeroPadBytes('0x', 64))).to.eventually.be
-        .false;
+
+      await expect(this.mock.$_rawSignatureValidation(hash, empty)).to.eventually.be.false;
+      await expect(this.mock.$_rawSignatureValidation(hash, new Uint8Array(64))).to.eventually.be.false;
+      await expect(this.mock.isValidSignature(hash, empty)).to.eventually.equal('0xffffffff');
     });
   });
 
