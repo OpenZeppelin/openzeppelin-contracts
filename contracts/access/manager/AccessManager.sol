@@ -715,28 +715,20 @@ contract AccessManager is Context, Multicall, IAccessManager {
             return true;
         }
 
-        // admins can cancel any operation, and guardians of the target function's role can cancel it. As in
-        // {canCall}, the role of `setAuthority` is ADMIN_ROLE.
-        bytes4 selector = _checkSelector(data);
-        uint64 roleId =
-            selector == IAccessManaged.setAuthority.selector ? ADMIN_ROLE : getTargetFunctionRole(target, selector);
+        // Identify the role that authorizes the operation, consistently with {canCall} and {_canCallSelf}.
+        uint64 roleId;
+        if (target == address(this)) {
+            (, roleId, ) = _getAdminRestrictions(data);
+        } else {
+            bytes4 selector = _checkSelector(data);
+            roleId =
+                selector == IAccessManaged.setAuthority.selector ? ADMIN_ROLE : getTargetFunctionRole(target, selector);
+        }
+
+        // admins can cancel any operation, and guardians of the role that authorizes the operation can cancel it
         (bool isAdmin, ) = hasRole(ADMIN_ROLE, msgsender);
         (bool isGuardian, ) = hasRole(getRoleGuardian(roleId), msgsender);
-        if (isAdmin || isGuardian) {
-            return true;
-        }
-
-        // if the target is this AccessManager and the call matches an admin-restricted function, allow guardians
-        // of the admin role returned by _getAdminRestrictions to cancel. ADMIN_ROLE was already checked above.
-        if (target == address(this)) {
-            (bool adminRestricted, uint64 roleId, ) = _getAdminRestrictions(data);
-            if (adminRestricted && roleId != ADMIN_ROLE) {
-                (bool isRoleGuardian, ) = hasRole(getRoleGuardian(roleId), msgsender);
-                return isRoleGuardian;
-            }
-        }
-
-        return false;
+        return isAdmin || isGuardian;
     }
 
     /**

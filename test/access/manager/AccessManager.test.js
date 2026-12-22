@@ -2,6 +2,7 @@ import { network } from 'hardhat';
 import { expect } from 'chai';
 import { MAX_UINT48 } from '../../helpers/constants';
 import { selector } from '../../helpers/methods';
+import { upgradeableSlot } from '../../helpers/storage';
 
 import {
   buildBaseRoles,
@@ -2500,9 +2501,10 @@ describe('AccessManager', function () {
         const env = await fixture();
         const { selector } = env.target.interface.getFunction('setAuthority');
 
-        // `_targets` is at slot 0 and `allowedRoles` is the first field of `TargetConfig`
+        // `_targets` is the first storage variable of `AccessManager` and `allowedRoles` is the first field of `TargetConfig`
         const coder = ethers.AbiCoder.defaultAbiCoder();
-        const targetSlot = ethers.keccak256(coder.encode(['address', 'uint256'], [env.target.target, 0n]));
+        const targetsSlot = await upgradeableSlot('AccessManager', 0n);
+        const targetSlot = ethers.keccak256(coder.encode(['address', 'uint256'], [env.target.target, targetsSlot]));
         const roleSlot = ethers.keccak256(coder.encode(['bytes4', 'bytes32'], [selector, targetSlot]));
         await setStorageAt(env.manager.target, roleSlot, env.roles.SOME.id);
 
@@ -2537,6 +2539,25 @@ describe('AccessManager', function () {
           .to.emit(this.manager, 'OperationCanceled')
           .withArgs(this.operationId, 1n);
       });
+    });
+
+    it('the guardian of a role assigned to an admin function of the manager cannot cancel', async function () {
+      const admin = this.roles.ADMIN.members[0];
+      const guardian = this.roles.SOME_GUARDIAN.members[0];
+      const { selector } = this.manager.interface.getFunction('updateAuthority');
+      const calldata = this.manager.interface.encodeFunctionData('updateAuthority', [
+        this.target.target,
+        this.other.address,
+      ]);
+
+      await this.manager.$_setTargetFunctionRole(this.manager, selector, this.roles.SOME.id);
+      await this.manager.$_setTargetAdminDelay(this.target, 10n);
+      await time.increaseBy.timestamp(MINSETBACK, true);
+      await this.manager.connect(admin).schedule(this.manager, calldata, 0n);
+
+      await expect(this.manager.connect(guardian).cancel(admin, this.manager, calldata))
+        .to.be.revertedWithCustomError(this.manager, 'AccessManagerUnauthorizedCancel')
+        .withArgs(guardian, admin, this.manager, selector);
     });
   });
 
