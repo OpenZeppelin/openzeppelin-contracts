@@ -227,11 +227,7 @@ interface IERC3643 is IERC20, IPausable {
      */
     function compliance() external view returns (IERC3643Compliance);
 
-    /**
-     * @dev Returns whether the token is paused.
-     *
-     * @return True if the token is paused, false otherwise
-     */
+    /// @inheritdoc IPausable
     function paused() external view override returns (bool);
 
     /**
