@@ -35,7 +35,7 @@ const connection = await network.create();
 const {
   ethers,
   helpers: { impersonate, time },
-  networkHelpers: { loadFixture },
+  networkHelpers: { loadFixture, setStorageAt },
 } = connection;
 
 async function fixture() {
@@ -2492,6 +2492,41 @@ describe('AccessManager', function () {
         .to.emit(this.manager, 'OperationCanceled')
         .withArgs(operationId, 1n);
       expect(await this.manager.getSchedule(operationId)).to.equal('0');
+    });
+
+    describe('setAuthority with a legacy function role', function () {
+      beforeEach('assign a role to setAuthority in storage and schedule an authority update', async function () {
+        const { selector } = this.target.interface.getFunction('setAuthority');
+
+        // `_targets` is at slot 0 and `allowedRoles` is the first field of `TargetConfig`
+        const coder = ethers.AbiCoder.defaultAbiCoder();
+        const targetSlot = ethers.keccak256(coder.encode(['address', 'uint256'], [this.target.target, 0n]));
+        const roleSlot = ethers.keccak256(coder.encode(['bytes4', 'bytes32'], [selector, targetSlot]));
+        await setStorageAt(this.manager.target, roleSlot, this.roles.SOME.id);
+        await expect(this.manager.getTargetFunctionRole(this.target, selector)).to.eventually.equal(this.roles.SOME.id);
+
+        await this.manager.$_setTargetAdminDelay(this.target, 10n);
+        await time.increaseBy.timestamp(MINSETBACK, true);
+
+        this.admin = this.roles.ADMIN.members[0];
+        this.newAuthority = await ethers.deployContract('$AccessManager', [this.admin]);
+        this.calldata = this.target.interface.encodeFunctionData('setAuthority', [this.newAuthority.target]);
+        await this.manager.connect(this.admin).schedule(this.target, this.calldata, 0n);
+        this.operationId = await this.manager.hashOperation(this.admin, this.target, this.calldata);
+      });
+
+      it('the guardian of the legacy role cannot cancel', async function () {
+        const guardian = this.roles.SOME_GUARDIAN.members[0];
+        await expect(this.manager.connect(guardian).cancel(this.admin, this.target, this.calldata))
+          .to.be.revertedWithCustomError(this.manager, 'AccessManagerUnauthorizedCancel')
+          .withArgs(guardian, this.admin, this.target, this.target.interface.getFunction('setAuthority').selector);
+      });
+
+      it('an admin can cancel', async function () {
+        await expect(this.manager.connect(this.admin).cancel(this.admin, this.target, this.calldata))
+          .to.emit(this.manager, 'OperationCanceled')
+          .withArgs(this.operationId, 1n);
+      });
     });
   });
 
