@@ -718,9 +718,8 @@ contract AccessManager is Context, Multicall, IAccessManager {
         // admins can cancel any operation, and guardians of the target function's role can cancel it. As in
         // {canCall}, the role of `setAuthority` is ADMIN_ROLE.
         bytes4 selector = _checkSelector(data);
-        uint64 roleId = selector == IAccessManaged.setAuthority.selector
-            ? ADMIN_ROLE
-            : getTargetFunctionRole(target, selector);
+        uint64 roleId =
+            selector == IAccessManaged.setAuthority.selector ? ADMIN_ROLE : getTargetFunctionRole(target, selector);
         (bool isAdmin, ) = hasRole(ADMIN_ROLE, msgsender);
         (bool isGuardian, ) = hasRole(getRoleGuardian(roleId), msgsender);
         if (isAdmin || isGuardian) {

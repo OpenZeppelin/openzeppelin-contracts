@@ -2495,14 +2495,24 @@ describe('AccessManager', function () {
     });
 
     describe('setAuthority with a legacy function role', function () {
-      beforeEach('assign a role to setAuthority in storage and schedule an authority update', async function () {
-        const { selector } = this.target.interface.getFunction('setAuthority');
+      // Separate fixture for setStorageAt (a bare write after loadFixture desyncs under the full suite).
+      async function legacyRoleFixture() {
+        const env = await fixture();
+        const { selector } = env.target.interface.getFunction('setAuthority');
 
         // `_targets` is at slot 0 and `allowedRoles` is the first field of `TargetConfig`
         const coder = ethers.AbiCoder.defaultAbiCoder();
-        const targetSlot = ethers.keccak256(coder.encode(['address', 'uint256'], [this.target.target, 0n]));
+        const targetSlot = ethers.keccak256(coder.encode(['address', 'uint256'], [env.target.target, 0n]));
         const roleSlot = ethers.keccak256(coder.encode(['bytes4', 'bytes32'], [selector, targetSlot]));
-        await setStorageAt(this.manager.target, roleSlot, this.roles.SOME.id);
+        await setStorageAt(env.manager.target, roleSlot, env.roles.SOME.id);
+
+        return env;
+      }
+
+      beforeEach('assign a role to setAuthority in storage and schedule an authority update', async function () {
+        Object.assign(this, connection, await loadFixture(legacyRoleFixture));
+
+        const { selector } = this.target.interface.getFunction('setAuthority');
         await expect(this.manager.getTargetFunctionRole(this.target, selector)).to.eventually.equal(this.roles.SOME.id);
 
         await this.manager.$_setTargetAdminDelay(this.target, 10n);
