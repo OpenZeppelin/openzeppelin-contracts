@@ -68,6 +68,14 @@ import {ERC4626} from "./ERC4626.sol";
  * rebasing, and similar non-standard asset behaviors are out of scope. When the asset misbehaves, internal
  * accounting (notably {totalAssets}) can revert and freeze claim paths that depend on live conversions.
  * ====
+ *
+ * [CAUTION]
+ * ====
+ * Any mechanism that mints shares without a corresponding increase in the vault's assets (collateral) will alter the
+ * exchange rate and may open the door to vulnerabilities. In particular, this contract
+ * must NOT be combined with {ERC20FlashMint}: flash-minting shares temporarily inflates the total supply without
+ * increasing collateral, corrupting the exchange rate applied during the flash loan.
+ * ====
  */
 abstract contract ERC7540 is ERC20, IERC4626, ERC165, IERC7540, IERC7575Share {
     using Math for uint256;
