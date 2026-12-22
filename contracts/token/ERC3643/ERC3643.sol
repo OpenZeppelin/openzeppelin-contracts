@@ -462,7 +462,9 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
      *
      * The frozen amount and frozen status move from `lost` to `updated` before the balance,
      * so the compliance notification inside {_forcedTransfer} already sees the recovered
-     * tokens frozen on `updated`.
+     * tokens frozen on `updated`. The frozen status moved is the one set through
+     * {setAddressFrozen}; restrictions that a derived {isFrozen} adds on top of it (e.g. a
+     * global or identity-level freeze) are not copied to `updated`.
      *
      * A zero `lost` or `updated` reverts in {_forcedTransfer} ({ERC20InvalidSender} /
      * {ERC20InvalidReceiver}), so overrides that keep the balance migration on that path
@@ -479,7 +481,7 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
         IERC3643IdentityRegistry idRegistry = identityRegistry();
         uint256 investorTokens = balanceOf(lost);
         uint256 frozenTokens = getFrozenTokens(lost);
-        bool lostFrozen = isFrozen(lost);
+        bool lostFrozen = _frozen[lost]; // stored freeze only, not what a derived isFrozen adds
 
         idRegistry.registerIdentity(updated, IERC3643Identity(investorOnchainID), idRegistry.investorCountry(lost));
 
@@ -490,7 +492,7 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
         }
         if (lostFrozen) {
             _setAddressFrozen(lost, false, address(this));
-            if (!isFrozen(updated)) {
+            if (!_frozen[updated]) {
                 _setAddressFrozen(updated, true, address(this));
             }
         }
