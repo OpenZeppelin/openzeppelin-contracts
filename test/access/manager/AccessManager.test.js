@@ -2272,6 +2272,18 @@ describe('AccessManager', function () {
         .withArgs(newAuthority);
     });
 
+    it('cannot execute a setAuthority call on the manager when a target admin delay is set', async function () {
+      const admin = this.roles.ADMIN.members[0];
+      const calldata = this.target.interface.encodeFunctionData('setAuthority', [this.target.target]);
+
+      await this.manager.$_setTargetAdminDelay(this.manager, 10n);
+      await time.increaseBy.timestamp(MINSETBACK, true);
+
+      await expect(this.manager.connect(admin).execute(this.manager, calldata))
+        .to.be.revertedWithCustomError(this.manager, 'AccessManagerNotScheduled')
+        .withArgs(await this.manager.hashOperation(admin, this.manager, calldata));
+    });
+
     it('cannot execute a setAuthority call when a target admin delay is set', async function () {
       const newAuthority = await ethers.deployContract('$AccessManager', [this.admin]);
 
@@ -2558,6 +2570,20 @@ describe('AccessManager', function () {
       await expect(this.manager.connect(guardian).cancel(admin, this.manager, calldata))
         .to.be.revertedWithCustomError(this.manager, 'AccessManagerUnauthorizedCancel')
         .withArgs(guardian, admin, this.manager, selector);
+    });
+
+    it('the guardian of a role assigned to a restricted function of the manager can cancel', async function () {
+      const member = this.roles.SOME.members[0];
+      const guardian = this.roles.SOME_GUARDIAN.members[0];
+      const { selector } = this.manager.interface.getFunction('fnRestricted');
+
+      await this.manager.$_setTargetFunctionRole(this.manager, selector, this.roles.SOME.id);
+      await this.manager.$_grantRole(this.roles.SOME.id, member, 0, 1); // nonzero execution delay
+      await this.manager.connect(member).schedule(this.manager, selector, 0n);
+
+      await expect(this.manager.connect(guardian).cancel(member, this.manager, selector))
+        .to.emit(this.manager, 'OperationCanceled')
+        .withArgs(await this.manager.hashOperation(member, this.manager, selector), 1n);
     });
   });
 

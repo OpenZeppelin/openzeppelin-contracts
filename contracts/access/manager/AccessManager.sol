@@ -642,6 +642,11 @@ contract AccessManager is Context, Multicall, IAccessManager {
             return (true, ADMIN_ROLE, delay);
         }
 
+        // Calling setAuthority on this contract is subject to the same restrictions as updateAuthority
+        if (selector == IAccessManaged.setAuthority.selector) {
+            return (true, ADMIN_ROLE, getTargetAdminDelay(address(this)));
+        }
+
         // Restricted to that role's admin with no delay beside any execution delay the caller may have.
         if (selector == this.grantRole.selector || selector == this.revokeRole.selector) {
             // First argument is a roleId.
