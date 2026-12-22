@@ -221,6 +221,7 @@ abstract contract MultiSignerERC7913 is AbstractSigner {
      * Requirements:
      *
      * * The `signature` must be encoded as `abi.encode(signers, signatures)`.
+     * * The `signers` array must not be empty.
      */
     function _rawSignatureValidation(
         bytes32 hash,
@@ -230,7 +231,11 @@ abstract contract MultiSignerERC7913 is AbstractSigner {
         (bool success, bytes[] calldata signers, bytes[] calldata signatures) = _tryDecodeMultisignatureCalldata(
             signature
         );
-        return success && _validateThreshold(signers) && _validateSignatures(hash, signers, signatures);
+        return
+            success &&
+            signers.length > 0 && // Reject an empty multisignature, even if the threshold was never set
+            _validateThreshold(signers) &&
+            _validateSignatures(hash, signers, signatures);
     }
 
     /**
