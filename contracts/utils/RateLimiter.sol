@@ -61,8 +61,6 @@ library RateLimiter {
     /**
      * @dev The per-`key` state of a {RefillingBucket} entry.
      *
-     * `lastUsed` and `lastTimepoint` record the used quantity and the time it was recorded at the entry's last
-     * update. The current state is reconstructed lazily from these two fields on read (see {state}), keeping storage
      * `lastUsed` is the used quantity at the entry's last update, and `lastTimepoint` the moment from which refill is
      * accounted, which is at most the time of that update. The current state is reconstructed lazily from these two
      * fields on read (see {state}), keeping storage cost constant at one packed slot per entry regardless of how many
@@ -162,8 +160,9 @@ library RateLimiter {
      *
      * NOTE: The new settings will retroactively affect all the keys. The new replenishing rate (capacity / window) is
      * applied from the last update timepoint of each key. When a key is not fully replenished, that timepoint is the
-     * moment its last whole unit was refilled, which may precede its last consumption by less than one unit-period
-     * (`window / capacity` seconds under the previous settings); that interval is re-accounted at the new rate.
+     * first whole second at or after the moment its last whole unit was refilled, which may precede its last
+     * consumption by less than one unit-period (`window / capacity` seconds under the previous settings); that interval
+     * is re-accounted at the new rate.
      * Therefore, if the new settings correspond to a faster replenishing rate, some quantity may become available
      * immediately. Conversely, if the new settings correspond to a slower replenishing rate, some quantity that would
      * otherwise be available immediately may become unavailable. This side effect can be mitigated by calling {sync}
@@ -193,9 +192,10 @@ library RateLimiter {
      * @dev Computes the current `used` and `available` quantities of the `key` bucket, along with the timepoint from
      * which any further refill should be accounted.
      *
-     * If the bucket is fully replenished, the timepoint is the current timestamp. Otherwise, it is the moment at which
-     * the last whole unit was refilled, so that the partial refill accrued since then is not lost when the entry is
-     * updated.
+     * If the bucket is fully replenished, the timepoint is the current timestamp. Otherwise, it is the first whole
+     * second at or after the moment the last whole unit was refilled. Refill accrued after that second is preserved
+     * when the entry is updated. Refill accrued between the last whole unit and that second (less than
+     * `capacity / window` units) is discarded, rounding in favor of the limiter.
      *
      * NOTE: A `window` of 0 is treated as 1 second in the refill computation.
      */
