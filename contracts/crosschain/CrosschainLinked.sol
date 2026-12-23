@@ -64,6 +64,11 @@ abstract contract CrosschainLinked is ERC7786Recipient {
      * @dev Internal setter to change the ERC-7786 gateway and counterpart for a given chain. Called at construction.
      *
      * Note: The `counterpart` parameter is the full InteroperableAddress (chain ref + address).
+     *
+     * IMPORTANT: `counterpart` must be byte-for-byte identical to the sender reported by `gateway` for the counterpart
+     * (typically `InteroperableAddress.formatEvmV1(chainid, addr)` for EVM chains). Encodings that decode to the same
+     * chain and address but differ in bytes (e.g. a chain reference with leading zeros, or trailing bytes) are
+     * accepted but never match incoming messages, which are then rejected.
      */
     function _setLink(address gateway, bytes memory counterpart, bool allowOverride) internal virtual {
         // Sanity check, this should revert if gateway is not an ERC-7786 implementation. Note that since
