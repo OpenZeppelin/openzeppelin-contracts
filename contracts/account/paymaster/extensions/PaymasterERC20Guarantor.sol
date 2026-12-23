@@ -23,9 +23,14 @@ import {PaymasterERC20} from "./PaymasterERC20.sol";
  * * The user repays the guarantor from the claimed tokens
  * * If the user fails to repay, the guarantor absorbs the cost
  *
- * The guarantor is identified through the {_fetchGuarantor} function, which must be implemented
+ * The guarantor is identified through the {PaymasterERC20-_fetchPrefunder} function, which must be overridden
  * by developers to determine who can guarantee operations. This allows for flexible guarantor selection
- * logic based on the specific requirements of the application.
+ * logic based on the specific requirements of the application. An operation is guaranteed if its prefunder is not
+ * `userOp.sender`. When there is no (valid) guarantor, overrides should return `super._fetchPrefunder(userOp)`, and
+ * not `address(0)`.
+ *
+ * IMPORTANT: Ensure the guarantor's explicit consent (e.g. signature verification) before returning its address from
+ * {PaymasterERC20-_fetchPrefunder}, to prevent unauthorized use of its tokens.
  */
 abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
     using ERC4337Utils for *;
@@ -34,16 +39,6 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
 
     /// @dev Emitted when a user operation identified by `userOpHash` is guaranteed by a `guarantor` for `prefundAmount`.
     event UserOperationGuaranteed(bytes32 indexed userOpHash, address indexed guarantor, uint256 prefundAmount);
-
-    /**
-     * @dev See {PaymasterERC20-_fetchPrefunder}. Returns the guarantor given by {_fetchGuarantor}, if there is one.
-     *
-     * An operation is guaranteed if its prefunder is not `userOp.sender`.
-     */
-    function _fetchPrefunder(PackedUserOperation calldata userOp) internal view virtual override returns (address) {
-        address guarantor = _fetchGuarantor(userOp);
-        return guarantor == address(0) ? super._fetchPrefunder(userOp) : guarantor;
-    }
 
     /**
      * @dev Prefunds the user operation from `prefunder_` (the guarantor for guaranteed operations), and
@@ -183,15 +178,6 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
             super._postOpGasBudget(userOp, prefunder) +
             Math.ternary(prefunder == userOp.sender, 0, _guaranteedPostOpCost());
     }
-
-    /**
-     * @dev Fetches the guarantor address and validation data from the user operation.
-     *
-     * NOTE: Return `address(0)` to disable the guarantor feature. If supported, ensure
-     * explicit consent (e.g., signature verification) to prevent unauthorized use. Returning
-     * `userOp.sender` is equivalent to returning `address(0)`: the operation is not guaranteed.
-     */
-    function _fetchGuarantor(PackedUserOperation calldata userOp) internal view virtual returns (address guarantor);
 
     /**
      * @dev Over-estimates the cost of the post-operation logic. Added on top of {PaymasterERC20-_postOpCost} for

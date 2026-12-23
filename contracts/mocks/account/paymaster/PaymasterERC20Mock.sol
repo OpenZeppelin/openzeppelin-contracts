@@ -105,17 +105,15 @@ abstract contract PaymasterERC20GuarantorMock is PaymasterERC20Mock, PaymasterER
         "PackedUserOperation(address sender,uint256 nonce,bytes initCode,bytes callData,bytes32 accountGasLimits,uint256 preVerificationGas,bytes32 gasFees,bytes paymasterAndData)"
     );
 
-    function _fetchGuarantor(
-        PackedUserOperation calldata userOp
-    ) internal view virtual override returns (address guarantor) {
+    function _fetchPrefunder(PackedUserOperation calldata userOp) internal view virtual override returns (address) {
         bytes calldata paymasterData = userOp.paymasterData();
 
         uint16 oracleSignatureLength = uint16(bytes2(paymasterData[0x54:0x56]));
         bytes calldata guarantorData = paymasterData[0x56 + oracleSignatureLength:];
 
-        if (guarantorData.length < 0x16) return address(0);
+        if (guarantorData.length < 0x16) return super._fetchPrefunder(userOp);
         address guarantorInput = address(bytes20(guarantorData[0x00:0x14]));
-        if (guarantorInput == address(0)) return guarantorInput;
+        if (guarantorInput == address(0)) return super._fetchPrefunder(userOp);
 
         uint16 guarantorSignatureLength = uint16(bytes2(guarantorData[0x14:0x16]));
         bytes calldata guarantorSignature = guarantorData[0x16:0x16 + guarantorSignatureLength];
@@ -126,13 +124,7 @@ abstract contract PaymasterERC20GuarantorMock is PaymasterERC20Mock, PaymasterER
                 guarantorSignature
             )
                 ? guarantorInput
-                : address(0);
-    }
-
-    function _fetchPrefunder(
-        PackedUserOperation calldata userOp
-    ) internal view virtual override(PaymasterERC20, PaymasterERC20Guarantor) returns (address) {
-        return super._fetchPrefunder(userOp);
+                : super._fetchPrefunder(userOp);
     }
 
     function _postOpGasBudget(
@@ -255,18 +247,8 @@ contract PaymasterERC20GuarantorReducingMock is PaymasterERC20ReducingMock, Paym
         return (ERC4337Utils.SIG_VALIDATION_SUCCESS, IERC20(address(0)), 1);
     }
 
-    function _fetchGuarantor(PackedUserOperation calldata) internal pure override returns (address) {
-        return address(0);
-    }
-
     function _guaranteedPostOpCost() internal pure override returns (uint256) {
         return 0;
-    }
-
-    function _fetchPrefunder(
-        PackedUserOperation calldata userOp
-    ) internal view virtual override(PaymasterERC20, PaymasterERC20Guarantor) returns (address) {
-        return super._fetchPrefunder(userOp);
     }
 
     function _postOpGasBudget(
