@@ -1731,8 +1731,9 @@ library EnumerableMap {
      *
      * Returns the removed key and its associated value.
      *
-     * This is cheaper than {remove} when the caller already knows the index, because it skips the position lookup
-     * that {remove} performs.
+     * This skips the position lookup that {remove} performs. However, the removed key and value are copied from
+     * storage to memory to be returned, at a cost proportional to their length, so {remove} may be cheaper for long
+     * entries.
      *
      * Note that there are no guarantees on the ordering of the entries inside the map, and it may change when more
      * entries are added or removed.
