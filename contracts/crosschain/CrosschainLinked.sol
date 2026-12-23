@@ -104,6 +104,32 @@ abstract contract CrosschainLinked is ERC7786Recipient {
         return IERC7786GatewaySource(gateway).sendMessage(counterpart, payload, attributes);
     }
 
+    /**
+     * @dev Variant of {_isValidReceiver-bytes2-bytes-bytes-} that takes a full InteroperableAddress (chain ref +
+     * address). Returns `false` if `receiver` cannot be parsed.
+     *
+     * NOTE: This function is not virtual, {_isValidReceiver-bytes2-bytes-bytes-} should be overridden instead.
+     */
+    function _isValidReceiver(bytes memory receiver) internal view returns (bool) {
+        (bool success, bytes2 chainType, bytes memory chainReference, bytes memory addr) = receiver.tryParseV1();
+        return success && _isValidReceiver(chainType, chainReference, addr);
+    }
+
+    /**
+     * @dev Returns whether `addr` is a valid receiver on the chain identified by `chainType` and `chainReference`. By
+     * default, this rejects addresses that are empty or have an invalid length, as well as the zero address on EVM
+     * chains. The chain reference is not used by default, but is available to overrides.
+     */
+    function _isValidReceiver(
+        bytes2 chainType,
+        bytes memory /* chainReference */,
+        bytes memory addr
+    ) internal view virtual returns (bool) {
+        return
+            InteroperableAddress.isValidAddressLength(chainType, addr) &&
+            (chainType != 0x0000 || bytes20(addr) != bytes20(0));
+    }
+
     /// @inheritdoc ERC7786Recipient
     function _isAuthorizedGateway(
         address instance,
