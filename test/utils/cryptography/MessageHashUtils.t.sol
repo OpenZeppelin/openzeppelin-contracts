@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.31;
 
 import {Test} from "forge-std/Test.sol";
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
@@ -22,6 +22,13 @@ contract MessageHashUtilsTest is Test {
         assertEq(
             MessageHashUtils.toDataWithIntendedValidatorHash(validator, messageHash),
             MessageHashUtils.toDataWithIntendedValidatorHash(validator, abi.encodePacked(messageHash))
+        );
+    }
+
+    function testToDomainSeparatorDirtyVerifyingContract(address verifyingContract) external pure {
+        assertEq(
+            MessageHashUtils.toDomainSeparator(0x0f, bytes32(0), bytes32(0), 1, verifyingContract, bytes32(0)),
+            MessageHashUtils.toDomainSeparator(0x0f, bytes32(0), bytes32(0), 1, _dirty(verifyingContract), bytes32(0))
         );
     }
 

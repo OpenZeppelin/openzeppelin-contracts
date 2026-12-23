@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (governance/extensions/GovernorPreventLateQuorum.sol)
 
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.31;
 
-import {Governor} from "../Governor.sol";
 import {Math} from "../../utils/math/Math.sol";
+import {Governor} from "../Governor.sol";
 
 /**
  * @dev A module that ensures there is a minimum voting period after quorum is reached. This prevents a large voter from
@@ -14,6 +14,9 @@ import {Math} from "../../utils/math/Math.sol";
  * If a vote causes quorum to be reached, the proposal's voting period may be extended so that it does not end before at
  * least a specified time has passed (the "vote extension" parameter). This parameter can be set through a governance
  * proposal.
+ *
+ * NOTE: This module only reacts to the first time a proposal reaches quorum. If quorum can later be lost, for example
+ * when combined with {GovernorCountingOverridable}, reaching quorum again will not trigger another vote extension.
  */
 abstract contract GovernorPreventLateQuorum is Governor {
     uint48 private _voteExtension;
@@ -107,9 +110,10 @@ abstract contract GovernorPreventLateQuorum is Governor {
      */
     function _setLateQuorumVoteExtension(uint48 newVoteExtension) internal virtual {
         uint256 maxVoteExtension = _maxLateQuorumVoteExtension();
-        if (newVoteExtension > maxVoteExtension) {
-            revert GovernorPreventLateQuorumVoteExtensionTooLarge(newVoteExtension, maxVoteExtension);
-        }
+        require(
+            newVoteExtension <= maxVoteExtension,
+            GovernorPreventLateQuorumVoteExtensionTooLarge(newVoteExtension, maxVoteExtension)
+        );
         emit LateQuorumVoteExtensionSet(_voteExtension, newVoteExtension);
         _voteExtension = newVoteExtension;
     }

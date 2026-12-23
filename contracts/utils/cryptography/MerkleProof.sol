@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.6.0) (utils/cryptography/MerkleProof.sol)
-// This file was procedurally generated from scripts/generate/templates/MerkleProof.js.
+// This file was procedurally generated from scripts/generate/templates/MerkleProof.sol.eta.
 
 pragma solidity ^0.8.20;
 
@@ -231,9 +231,8 @@ library MerkleProof {
             //   `proof` array.
             for (uint256 i = 0; i < proofFlagsLen; i++) {
                 bytes32 a = leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++];
-                bytes32 b = proofFlags[i]
-                    ? (leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++])
-                    : proof[proofPos++];
+                bytes32 b =
+                    proofFlags[i] ? (leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++]) : proof[proofPos++];
                 hashes[i] = Hashes.commutativeKeccak256(a, b);
             }
             if (proofPos != proof.length) {
@@ -318,9 +317,8 @@ library MerkleProof {
             //   `proof` array.
             for (uint256 i = 0; i < proofFlagsLen; i++) {
                 bytes32 a = leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++];
-                bytes32 b = proofFlags[i]
-                    ? (leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++])
-                    : proof[proofPos++];
+                bytes32 b =
+                    proofFlags[i] ? (leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++]) : proof[proofPos++];
                 hashes[i] = hasher(a, b);
             }
             if (proofPos != proof.length) {
@@ -403,9 +401,8 @@ library MerkleProof {
             //   `proof` array.
             for (uint256 i = 0; i < proofFlagsLen; i++) {
                 bytes32 a = leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++];
-                bytes32 b = proofFlags[i]
-                    ? (leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++])
-                    : proof[proofPos++];
+                bytes32 b =
+                    proofFlags[i] ? (leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++]) : proof[proofPos++];
                 hashes[i] = Hashes.commutativeKeccak256(a, b);
             }
             if (proofPos != proof.length) {
@@ -490,9 +487,8 @@ library MerkleProof {
             //   `proof` array.
             for (uint256 i = 0; i < proofFlagsLen; i++) {
                 bytes32 a = leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++];
-                bytes32 b = proofFlags[i]
-                    ? (leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++])
-                    : proof[proofPos++];
+                bytes32 b =
+                    proofFlags[i] ? (leafPos < leavesLen ? leaves[leafPos++] : hashes[hashPos++]) : proof[proofPos++];
                 hashes[i] = hasher(a, b);
             }
             if (proofPos != proof.length) {

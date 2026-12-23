@@ -1,18 +1,18 @@
-const { ethers } = require('hardhat');
-const { expect } = require('chai');
+import { ethers } from 'ethers';
+import { expect } from 'chai';
 
-function shouldBehaveLikeNonces() {
+export function shouldBehaveLikeNonces() {
   describe('should behave like Nonces', function () {
     const sender = ethers.Wallet.createRandom();
     const other = ethers.Wallet.createRandom();
 
     it('gets a nonce', async function () {
-      expect(this.mock.nonces(sender)).to.eventually.equal(0n);
+      await expect(this.mock.nonces(sender)).to.eventually.equal(0n);
     });
 
     describe('_useNonce', function () {
       it('increments a nonce', async function () {
-        expect(this.mock.nonces(sender)).to.eventually.equal(0n);
+        await expect(this.mock.nonces(sender)).to.eventually.equal(0n);
 
         const eventName = ['return$_useNonce', 'return$_useNonce_address'].find(name =>
           this.mock.interface.getEvent(name),
@@ -66,7 +66,7 @@ function shouldBehaveLikeNonces() {
   });
 }
 
-function shouldBehaveLikeNoncesKeyed() {
+export function shouldBehaveLikeNoncesKeyed() {
   describe('should support nonces with keys', function () {
     const sender = ethers.Wallet.createRandom();
 
@@ -182,8 +182,3 @@ function shouldBehaveLikeNoncesKeyed() {
     });
   });
 }
-
-module.exports = {
-  shouldBehaveLikeNonces,
-  shouldBehaveLikeNoncesKeyed,
-};

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (token/ERC20/extensions/ERC20Wrapper.sol)
 
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.31;
 
+import {Math} from "../../../utils/math/Math.sol";
 import {IERC20, ERC20} from "../ERC20.sol";
 import {SafeERC20} from "../utils/SafeERC20.sol";
-import {Math} from "../../../utils/math/Math.sol";
 
 /**
  * @dev Extension of the ERC-20 token contract to support token wrapping.
@@ -14,8 +14,9 @@ import {Math} from "../../../utils/math/Math.sol";
  * in conjunction with other modules. For example, combining this wrapping mechanism with {ERC20Votes} will allow the
  * wrapping of an existing "basic" ERC-20 into a governance token.
  *
- * WARNING: Any mechanism in which the underlying token changes the {balanceOf} of an account without an explicit transfer
- * may desynchronize this contract's supply and its underlying balance. Please exercise caution when wrapping tokens that
+ * WARNING: Any mechanism in which either the underlying token changes the {balanceOf} of an account without an explicit
+ * transfer, or the wrapped supply changes without a corresponding deposit or withdrawal (e.g. {ERC20Crosschain}), may
+ * desynchronize this contract's supply and its underlying balance. Please exercise caution when wrapping tokens that
  * may undercollateralize the wrapper (i.e. wrapper's total supply is higher than its underlying balance). See {_recover}
  * for recovering value accrued to the wrapper.
  */
@@ -28,9 +29,7 @@ abstract contract ERC20Wrapper is ERC20 {
     error ERC20InvalidUnderlying(address token);
 
     constructor(IERC20 underlyingToken) {
-        if (address(underlyingToken) == address(this)) {
-            revert ERC20InvalidUnderlying(address(this));
-        }
+        require(address(underlyingToken) != address(this), ERC20InvalidUnderlying(address(this)));
         _underlying = underlyingToken;
     }
 
@@ -58,12 +57,8 @@ abstract contract ERC20Wrapper is ERC20 {
      */
     function depositFor(address account, uint256 value) public virtual returns (bool) {
         address sender = _msgSender();
-        if (sender == address(this)) {
-            revert ERC20InvalidSender(address(this));
-        }
-        if (account == address(this)) {
-            revert ERC20InvalidReceiver(account);
-        }
+        require(sender != address(this), ERC20InvalidSender(address(this)));
+        require(account != address(this), ERC20InvalidReceiver(account));
         SafeERC20.safeTransferFrom(_underlying, sender, address(this), value);
         _mint(account, value);
         return true;
@@ -73,9 +68,7 @@ abstract contract ERC20Wrapper is ERC20 {
      * @dev Allow a user to burn a number of wrapped tokens and withdraw the corresponding number of underlying tokens.
      */
     function withdrawTo(address account, uint256 value) public virtual returns (bool) {
-        if (account == address(this)) {
-            revert ERC20InvalidReceiver(account);
-        }
+        require(account != address(this), ERC20InvalidReceiver(account));
         _burn(_msgSender(), value);
         SafeERC20.safeTransfer(_underlying, account, value);
         return true;

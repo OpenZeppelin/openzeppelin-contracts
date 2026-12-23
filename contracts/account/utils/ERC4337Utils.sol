@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (account/utils/ERC4337Utils.sol)
 
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.31;
 
 import {IEntryPoint, PackedUserOperation} from "../../interfaces/IERC4337.sol";
-import {Math} from "../../utils/math/Math.sol";
+import {Bytes} from "../../utils/Bytes.sol";
 import {Calldata} from "../../utils/Calldata.sol";
+import {Math} from "../../utils/math/Math.sol";
+import {SafeCast} from "../../utils/math/SafeCast.sol";
+import {Memory} from "../../utils/Memory.sol";
 import {Packing} from "../../utils/Packing.sol";
+import {EIP7702Utils} from "./EIP7702Utils.sol";
 
 /// @dev This is available on all entrypoint since v0.4.0, but is not formally part of the ERC.
 interface IEntryPointExtra {
@@ -53,7 +57,19 @@ library ERC4337Utils {
 
     /**
      * @dev Parses the validation data into its components and the validity range. See {packValidationData}.
-     * Strips away the highest bit flag from the `validAfter` and `validUntil` fields.
+     *
+     * This mirrors, step for step, how the EntryPoint reads a validation data word:
+     *
+     * * a zero `validUntil` means "indefinitely" and is replaced with `type(uint48).max`, *before* the validity
+     *   range is detected;
+     * * the range is a block range if and only if both `validAfter` and `validUntil` carry {BLOCK_RANGE_FLAG};
+     * * {BLOCK_RANGE_FLAG} is stripped from both fields for a block range, and left untouched otherwise.
+     *
+     * NOTE: For a timestamp range, `validAfter` or `validUntil` may still carry {BLOCK_RANGE_FLAG}, in which case
+     * the corresponding bound is out of reach of `block.timestamp` (never valid, resp. never expiring). This is
+     * deliberate: the EntryPoint compares `block.timestamp` against the raw fields, so stripping the flag here
+     * would silently turn such a bound into a plausible timestamp and make {getValidationData} disagree with the
+     * EntryPoint. Encoders should not produce such a mismatch in the first place; {packValidationData} never does.
      */
     function parseValidationData(
         uint256 validationData
@@ -61,12 +77,16 @@ library ERC4337Utils {
         validAfter = uint48(bytes32(validationData).extract_32_6(0));
         validUntil = uint48(bytes32(validationData).extract_32_6(6));
         aggregator = address(bytes32(validationData).extract_32_20(12));
-        range = ((validAfter & validUntil & BLOCK_RANGE_FLAG) == 0) ? ValidationRange.TIMESTAMP : ValidationRange.BLOCK;
 
-        validAfter &= BLOCK_RANGE_MASK;
-        validUntil &= BLOCK_RANGE_MASK;
+        validUntil |= type(uint48).max * uint48(SafeCast.toUint(validUntil == 0));
 
-        if (validUntil == 0) validUntil = BLOCK_RANGE_MASK;
+        if ((validAfter & validUntil & BLOCK_RANGE_FLAG) == 0) {
+            range = ValidationRange.TIMESTAMP;
+        } else {
+            range = ValidationRange.BLOCK;
+            validAfter &= BLOCK_RANGE_MASK;
+            validUntil &= BLOCK_RANGE_MASK;
+        }
     }
 
     /// @dev Packs the validation data into a single uint256. See {parseValidationData}.
@@ -80,7 +100,9 @@ library ERC4337Utils {
                 aggregator,
                 validAfter,
                 validUntil,
-                (validAfter & validUntil & BLOCK_RANGE_FLAG) == 0 ? ValidationRange.TIMESTAMP : ValidationRange.BLOCK
+                (validAfter & BLOCK_RANGE_FLAG != 0) && (validUntil & BLOCK_RANGE_FLAG != 0 || validUntil == 0)
+                    ? ValidationRange.BLOCK
+                    : ValidationRange.TIMESTAMP
             );
     }
 
@@ -99,9 +121,9 @@ library ERC4337Utils {
             validUntil &= BLOCK_RANGE_MASK;
         } else if (range == ValidationRange.BLOCK) {
             validAfter |= BLOCK_RANGE_FLAG;
-            validUntil |= BLOCK_RANGE_FLAG;
+            validUntil |= BLOCK_RANGE_FLAG * uint48(SafeCast.toUint(validUntil > 0));
         }
-        return uint256(bytes6(validAfter).pack_6_6(bytes6(validUntil)).pack_12_20(bytes20(aggregator)));
+        return _packRaw(aggregator, validAfter, validUntil);
     }
 
     /// @dev Variant of {packValidationData} that uses a boolean success flag instead of an aggregator address.
@@ -149,15 +171,34 @@ library ERC4337Utils {
             validationData2
         );
 
-        if (range1 == range2) {
-            bool success = aggregator1 == address(uint160(SIG_VALIDATION_SUCCESS)) &&
-                aggregator2 == address(uint160(SIG_VALIDATION_SUCCESS));
-            uint48 validAfter = uint48(Math.max(validAfter1, validAfter2));
-            uint48 validUntil = uint48(Math.min(validUntil1, validUntil2));
-            return packValidationData(success, validAfter, validUntil, range1);
-        } else {
-            return SIG_VALIDATION_FAILED;
-        }
+        return
+            range1 == range2
+                ? _packRaw(
+                    address(
+                        uint160(
+                            Math.ternary(
+                                aggregator1 == address(uint160(SIG_VALIDATION_SUCCESS)) &&
+                                    aggregator2 == address(uint160(SIG_VALIDATION_SUCCESS)),
+                                SIG_VALIDATION_SUCCESS,
+                                SIG_VALIDATION_FAILED
+                            )
+                        )
+                    ),
+                    uint48(
+                        Math.max(validAfter1, validAfter2) |
+                            (BLOCK_RANGE_FLAG * SafeCast.toUint(range1 == ValidationRange.BLOCK))
+                    ),
+                    uint48(
+                        Math.min(validUntil1, validUntil2) |
+                            (BLOCK_RANGE_FLAG * SafeCast.toUint(range1 == ValidationRange.BLOCK))
+                    )
+                )
+                : SIG_VALIDATION_FAILED;
+    }
+
+    /// @dev Encodes the fields of a validation data word verbatim, without normalizing {BLOCK_RANGE_FLAG}.
+    function _packRaw(address aggregator, uint48 validAfter, uint48 validUntil) private pure returns (uint256) {
+        return uint256(bytes6(validAfter).pack_6_6(bytes6(validUntil)).pack_12_20(bytes20(aggregator)));
     }
 
     /// @dev Returns the aggregator of the `validationData` and whether it is out of time range.
@@ -179,6 +220,31 @@ library ERC4337Utils {
         // the ERC-5267 getter, but both operation would require doing a view call to the entrypoint. Overall it feels
         // simpler and less error prone to get that functionality from the entrypoint directly.
         return IEntryPointExtra(entrypoint).getUserOpHash(self);
+    }
+
+    /**
+     * @dev Hash of the `initCode` component of a {PackedUserOperation}, applying the {IEntryPoint}'s
+     * EIP-7702 substitution. For EIP-7702 senders (`self.initCode` starts with the 20-byte `0x7702`
+     * marker), the leading marker is replaced by the effective delegate read from `self.sender`'s code
+     * (via {EIP7702Utils.fetchDelegate}), mirroring `Eip7702Support._getEip7702InitCodeHashOverride`.
+     * For all other senders, returns `keccak256(self.initCode)`.
+     */
+    function initCodeHash(PackedUserOperation calldata self) internal view returns (bytes32) {
+        // Cache the free memory pointer so the allocations below (initCode copy, and the delegate
+        // buffer on the EIP-7702 branch) do not persist past this function.
+        Memory.Pointer fmp = Memory.getFreeMemoryPointer();
+
+        // Matches Eip7702Support._isEip7702InitCode: the marker is compared over the full 20 bytes, so
+        // the 18 bytes following it must be zero. Shorter initCode is zero-padded by the cast.
+        bytes memory initCode = self.initCode;
+        if (bytes20(initCode) == bytes20(bytes2(0x7702))) {
+            bytes memory delegate = abi.encodePacked(EIP7702Utils.fetchDelegate(self.sender));
+            initCode = initCode.length > 20 ? Bytes.replace(initCode, 0, delegate) : delegate;
+        }
+        bytes32 initCodeHash_ = keccak256(initCode);
+
+        Memory.unsafeSetFreeMemoryPointer(fmp);
+        return initCodeHash_;
     }
 
     /// @dev Returns `factory` from the {PackedUserOperation}, or address(0) if the initCode is empty or not properly formatted.
@@ -239,15 +305,20 @@ library ERC4337Utils {
     /**
      * @dev Returns the fourth section of `paymasterAndData` from the {PackedUserOperation}.
      * If a paymaster signature is present, it is excluded from the returned data.
+     *
+     * This mirrors the EntryPoint (v0.9+) `getSignedPaymasterData`: a suffix is only stripped when `paymasterAndData`
+     * is at least 62 bytes long, ends with {PAYMASTER_SIG_MAGIC} and declares a non-zero signature length.
      */
     function paymasterData(PackedUserOperation calldata self) internal pure returns (bytes calldata) {
-        bool hasSignature = self.paymasterAndData.length > 9 &&
-            bytes8(self.paymasterAndData[self.paymasterAndData.length - 8:]) == PAYMASTER_SIG_MAGIC;
-        uint256 suffixLength = hasSignature ? _paymasterSignatureSize(self) + 10 : 0;
-        return
-            self.paymasterAndData.length < 52 + suffixLength
-                ? Calldata.emptyBytes()
-                : self.paymasterAndData[52:self.paymasterAndData.length - suffixLength];
+        unchecked {
+            uint256 sigLength = _paymasterSignatureLength(self);
+            uint256 suffixLength = Math.ternary(sigLength == 0, 0, sigLength + 10);
+            // [unchecked] sigLength <= 65535 so suffixLength <= 65545 and 51 + suffixLength cannot overflow
+            return
+                self.paymasterAndData.length > 51 + suffixLength
+                    ? self.paymasterAndData[52:self.paymasterAndData.length - suffixLength]
+                    : Calldata.emptyBytes();
+        }
     }
 
     /**
@@ -255,25 +326,27 @@ library ERC4337Utils {
      * Returns empty bytes if no paymaster signature is present.
      */
     function paymasterSignature(PackedUserOperation calldata self) internal pure returns (bytes calldata) {
-        if (
-            self.paymasterAndData.length < 10 ||
-            bytes8(self.paymasterAndData[self.paymasterAndData.length - 8:]) != PAYMASTER_SIG_MAGIC
-        ) return Calldata.emptyBytes();
-
-        uint256 sigSize = _paymasterSignatureSize(self);
-        uint256 sigEnd = self.paymasterAndData.length - 10;
-        return
-            self.paymasterAndData.length < 62 + sigSize
-                ? Calldata.emptyBytes()
-                : self.paymasterAndData[sigEnd - sigSize:sigEnd];
+        unchecked {
+            uint256 sigLength = _paymasterSignatureLength(self);
+            uint256 dataLength = self.paymasterAndData.length;
+            // [unchecked] sigLength <= 65535 so 61 + sigLength cannot overflow
+            return
+                (sigLength > 0 && dataLength > 61 + sigLength)
+                    ? self.paymasterAndData[dataLength - sigLength - 10:dataLength - 10]
+                    : Calldata.emptyBytes();
+        }
     }
 
     /**
-     * @dev Returns the size of the paymaster signature in `paymasterAndData` (EntryPoint v0.9+).
-     * Does not check minimum length of `paymasterAndData`.
+     * @dev Returns the declared length of the paymaster signature in `paymasterAndData` (EntryPoint v0.9+), or 0 if
+     * `paymasterAndData` is too short to carry a signature suffix or does not end with {PAYMASTER_SIG_MAGIC}.
+     * Does not check that the declared length fits in `paymasterAndData`.
      */
-    function _paymasterSignatureSize(PackedUserOperation calldata self) private pure returns (uint256) {
+    function _paymasterSignatureLength(PackedUserOperation calldata self) private pure returns (uint256) {
+        uint256 length = self.paymasterAndData.length;
         return
-            uint16(bytes2(self.paymasterAndData[self.paymasterAndData.length - 10:self.paymasterAndData.length - 8]));
+            length > 61 && bytes8(self.paymasterAndData[length - 8:]) == PAYMASTER_SIG_MAGIC
+                ? uint16(bytes2(self.paymasterAndData[length - 10:]))
+                : 0;
     }
 }

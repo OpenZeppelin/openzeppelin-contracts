@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.6.0) (utils/cryptography/WebAuthn.sol)
 
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.31;
 
-import {P256} from "./P256.sol";
-import {Math} from "../math/Math.sol";
 import {Base64} from "../Base64.sol";
 import {Bytes} from "../Bytes.sol";
+import {Math} from "../math/Math.sol";
 import {Strings} from "../Strings.sol";
+import {P256} from "./P256.sol";
 
 /**
  * @dev Library for verifying WebAuthn Authentication Assertions.
@@ -133,16 +133,13 @@ library WebAuthn {
         string memory clientDataJSON,
         uint256 typeIndex
     ) private pure returns (bool success) {
+        if (bytes(clientDataJSON).length < Math.saturatingAdd(typeIndex, 21)) return false;
         assembly ("memory-safe") {
-            success := and(
-                // clientDataJson.length >= typeIndex + 21
-                gt(mload(clientDataJSON), add(typeIndex, 20)),
-                eq(
-                    // get 32 bytes starting at index typexIndex in clientDataJSON, and keep the leftmost 21 bytes
-                    and(mload(add(add(clientDataJSON, 0x20), typeIndex)), shl(88, not(0))),
-                    // solhint-disable-next-line quotes
-                    '"type":"webauthn.get"'
-                )
+            success := eq(
+                // get 32 bytes starting at index typeIndex in clientDataJSON, and keep the leftmost 21 bytes
+                and(mload(add(add(clientDataJSON, 0x20), typeIndex)), shl(88, not(0))),
+                // solhint-disable-next-line quotes
+                '"type":"webauthn.get"'
             )
         }
     }

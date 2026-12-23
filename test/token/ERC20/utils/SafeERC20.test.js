@@ -1,11 +1,16 @@
-const { ethers } = require('hardhat');
-const { expect } = require('chai');
-const { loadFixture } = require('@nomicfoundation/hardhat-network-helpers');
+import { network } from 'hardhat';
+import { expect } from 'chai';
+
+const {
+  ethers,
+  networkHelpers: { loadFixture },
+} = await network.create();
 
 const name = 'ERC20Mock';
 const symbol = 'ERC20Mock';
 const value = 100n;
 const data = '0x12345678';
+const shortReturnLengths = [1n, 4n, 31n];
 
 async function fixture() {
   const [hasNoCode, owner, receiver, spender, other] = await ethers.getSigners();
@@ -84,12 +89,12 @@ describe('SafeERC20', function () {
 
     it('reverts on increaseAllowance', async function () {
       // Call to 'token.allowance' does not return any data, resulting in a decoding error (revert without reason)
-      await expect(this.mock.$safeIncreaseAllowance(this.token, this.spender, 0n)).to.be.revertedWithoutReason();
+      await expect(this.mock.$safeIncreaseAllowance(this.token, this.spender, 0n)).to.be.revertedWithoutReason(ethers);
     });
 
     it('reverts on decreaseAllowance', async function () {
       // Call to 'token.allowance' does not return any data, resulting in a decoding error (revert without reason)
-      await expect(this.mock.$safeDecreaseAllowance(this.token, this.spender, 0n)).to.be.revertedWithoutReason();
+      await expect(this.mock.$safeDecreaseAllowance(this.token, this.spender, 0n)).to.be.revertedWithoutReason(ethers);
     });
 
     it('reverts on forceApprove', async function () {
@@ -162,6 +167,35 @@ describe('SafeERC20', function () {
 
     shouldOnlyRevertOnErrors();
   });
+
+  for (const length of shortReturnLengths) {
+    describe(`with token that returns ${length} zero bytes on all calls`, function () {
+      beforeEach(async function () {
+        this.token = await ethers.deployContract('$ERC20ShortReturnMock', [name, symbol, length]);
+        // 15 zero bytes followed by 0x01: if the short return is completed with leftover calldata (the first address
+        // argument), the return buffer reads as `true`.
+        this.account = ethers.getAddress('0x' + '00'.repeat(15) + '01' + 'ab'.repeat(4));
+      });
+
+      it('reverts on transfer', async function () {
+        await expect(this.mock.$safeTransfer(this.token, this.account, 0n))
+          .to.be.revertedWithCustomError(this.mock, 'SafeERC20FailedOperation')
+          .withArgs(this.token);
+      });
+
+      it('reverts on transferFrom', async function () {
+        await expect(this.mock.$safeTransferFrom(this.token, this.account, this.receiver, 0n))
+          .to.be.revertedWithCustomError(this.mock, 'SafeERC20FailedOperation')
+          .withArgs(this.token);
+      });
+
+      it('reverts on forceApprove', async function () {
+        await expect(this.mock.$forceApprove(this.token, this.account, 0n))
+          .to.be.revertedWithCustomError(this.mock, 'SafeERC20FailedOperation')
+          .withArgs(this.token);
+      });
+    });
+  }
 
   describe('with usdt approval behaviour', function () {
     beforeEach(async function () {
@@ -320,19 +354,19 @@ describe('SafeERC20', function () {
     it('reverts on transferAndCallRelaxed', async function () {
       await expect(
         this.mock.$transferAndCallRelaxed(this.token, this.erc1363Receiver, 0n, data),
-      ).to.be.revertedWithoutReason();
+      ).to.be.revertedWithoutReason(ethers);
     });
 
     it('reverts on transferFromAndCallRelaxed', async function () {
       await expect(
         this.mock.$transferFromAndCallRelaxed(this.token, this.mock, this.erc1363Receiver, 0n, data),
-      ).to.be.revertedWithoutReason();
+      ).to.be.revertedWithoutReason(ethers);
     });
 
     it('reverts on approveAndCallRelaxed', async function () {
       await expect(
         this.mock.$approveAndCallRelaxed(this.token, this.erc1363Spender, 0n, data),
-      ).to.be.revertedWithoutReason();
+      ).to.be.revertedWithoutReason(ethers);
     });
   });
 

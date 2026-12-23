@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (utils/RLP.sol)
 
-pragma solidity ^0.8.26;
+pragma solidity ^0.8.31;
 
-import {Math} from "./math/Math.sol";
-import {Accumulators} from "./structs/Accumulators.sol";
 import {Bytes} from "./Bytes.sol";
+import {Math} from "./math/Math.sol";
 import {Memory} from "./Memory.sol";
+import {Accumulators} from "./structs/Accumulators.sol";
 
 /**
  * @dev Library for encoding and decoding data in RLP format.
@@ -160,7 +160,8 @@ library RLP {
         assembly ("memory-safe") {
             result := mload(0x40)
             mstore(result, 0x15) // length of the encoded data: 1 (prefix) + 0x14 (address)
-            mstore(add(result, 0x20), or(shl(248, 0x94), shl(88, input))) // prefix (0x94 = SHORT_OFFSET + 0x14) + input
+            // prefix (0x94 = SHORT_OFFSET + 0x14) + input (upper 96 bits cleaned)
+            mstore(add(result, 0x20), shl(88, or(shl(160, 0x94), and(input, shr(96, not(0))))))
             mstore(0x40, add(result, 0x35)) // reserve memory
         }
     }
@@ -312,7 +313,7 @@ library RLP {
      */
     function readUint256(Memory.Slice item) internal pure returns (uint256) {
         uint256 length = item.length();
-        require(length <= 33, RLPInvalidEncoding());
+        require(length < 34, RLPInvalidEncoding());
 
         (uint256 itemOffset, uint256 itemLength, ItemType itemType) = _decodeLength(item);
         require(itemType == ItemType.Data, RLPInvalidEncoding());

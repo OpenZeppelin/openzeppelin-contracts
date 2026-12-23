@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (account/paymaster/extensions/PaymasterERC20.sol)
 
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.31;
 
-import {ERC4337Utils, PackedUserOperation} from "../../utils/ERC4337Utils.sol";
 import {IERC20, SafeERC20} from "../../../token/ERC20/utils/SafeERC20.sol";
 import {Math} from "../../../utils/math/Math.sol";
 import {SafeCast} from "../../../utils/math/SafeCast.sol";
+import {ERC4337Utils, PackedUserOperation} from "../../utils/ERC4337Utils.sol";
 import {Paymaster} from "../Paymaster.sol";
 
 /**
@@ -99,26 +99,35 @@ abstract contract PaymasterERC20 is Paymaster {
         address userOpSender = userOp.sender;
         (validationData, token, tokenPerNative) = _fetchDetails(userOp, userOpHash);
 
-        if (uint160(validationData) == ERC4337Utils.SIG_VALIDATION_FAILED || tokenPerNative < _minTokensPerNative())
-            return (bytes(""), ERC4337Utils.SIG_VALIDATION_FAILED);
+        if (
+            uint160(validationData) == ERC4337Utils.SIG_VALIDATION_FAILED || tokenPerNative < _minTokensPerNative(token)
+        ) return (bytes(""), ERC4337Utils.SIG_VALIDATION_FAILED);
 
         // Worst-case unused-gas penalty that the EntryPoint may debit from the paymaster's deposit for the
         // user-controlled `paymasterPostOpGasLimit` (see {_postOpGasPenalty}). The EntryPoint computes this penalty
         // only after `postOp` returns, so it is absent from the `actualGasCost` reported to {_postOp}. We price it
         // into the charge here and retain it in {_postOp}, so a user cannot inflate `paymasterPostOpGasLimit` to
         // drain the paymaster's deposit.
-        uint256 penaltyGas = _postOpGasPenalty(userOp.paymasterPostOpGasLimit());
+        //
+        // Only the part of the limit above {_postOpGasBudget} can go unused: the paymaster bills the budget in full
+        // through {_postOpCost}, so charging a penalty on it would bill the sender twice for gas the paymaster
+        // itself demanded.
+        uint256 penaltyGas = _postOpGasPenalty(
+            userOp.paymasterPostOpGasLimit().saturatingSub(_postOpGasBudget(userOp))
+        );
 
-        // If the _erc20Cost math fails, the returned value will be type(uint256).max, which we will never be able
-        // to charge as a prefund. The `trySafeTransferFrom` in the `_prefund` will fail, causing success to be false.
         // Saturating arithmetic keeps an overflow in the native cost from wrapping: it saturates to
-        // `type(uint256).max`, which `_erc20Cost` also returns, and fails the prefund instead of undercharging.
+        // `type(uint256).max`. We treat this as an invalid/unchargeable amount and fail validation early to avoid
+        // relying on token behavior when asked to `transferFrom(..., type(uint256).max)`.
         //
         // native cost is computed as: maxCost + ((_postOpCost() + penaltyGas) * userOp.maxFeePerGas())
         uint256 maxTokenCost = _erc20Cost(
             _postOpCost().saturatingAdd(penaltyGas).saturatingMul(userOp.maxFeePerGas()).saturatingAdd(maxCost),
             tokenPerNative
         );
+        if (maxTokenCost == type(uint256).max) {
+            return (bytes(""), ERC4337Utils.SIG_VALIDATION_FAILED);
+        }
         (bool success, address prefunder, uint256 prefundAmount, bytes memory prefundContext) = _prefund(
             userOp,
             userOpHash,
@@ -174,9 +183,11 @@ abstract contract PaymasterERC20 is Paymaster {
      *
      * Reverts with {PaymasterERC20FailedRefund} if the refund fails.
      *
-     * IMPORTANT: This function may revert after the user operation has been executed without
-     * reverting the user operation itself. Consider implementing a mechanism to handle
-     * this case gracefully.
+     * IMPORTANT: A revert here does not revert the whole bundle: the user operation is marked as failed and
+     * its execution rolled back, but the validation-phase prefund is not refunded. When a derived contract
+     * delegates the prefund to a third party (e.g. a guarantor), that party must consent to the sender-controlled
+     * `paymasterPostOpGasLimit` before authorizing, otherwise the sender can strand the third party's prefund by
+     * picking a limit below the actual postOp cost.
      */
     function _postOp(
         PostOpMode /* mode */,
@@ -211,7 +222,7 @@ abstract contract PaymasterERC20 is Paymaster {
             prefundAmount,
             prefundContext
         );
-        if (!success) revert PaymasterERC20FailedRefund(token, prefundAmount, actualAmount, prefundContext);
+        require(success, PaymasterERC20FailedRefund(token, prefundAmount, actualAmount, prefundContext));
 
         emit UserOperationSponsored(userOpHash, address(token), actualAmount, tokenPerNative);
     }
@@ -280,28 +291,52 @@ abstract contract PaymasterERC20 is Paymaster {
      * @dev Over-estimates the cost of the post-operation logic, which the EntryPoint charges to the paymaster but
      * excludes from the `actualGasCost` reported to {_postOp}.
      *
-     * NOTE: The default assumes a standard ERC-20. Override with a higher value for gas-heavier tokens; a persistent
-     * underestimate drains the paymaster's deposit.
+     * NOTE: The default is calibrated for a simple ERC-20, with no extra logic on transfer, running on a chain with
+     * the Glamsterdam gas schedule. Customize it for other use cases (e.g. tokens with transfer hooks, fees or proxies,
+     * or chains with a different gas schedule); a persistent underestimate drains the paymaster's deposit.
+     *
+     * NOTE: Extensions that bill extra postOp gas through a separate cost (rather than by widening this virtual)
+     * must also widen {_postOpGasBudget} by the same amount, otherwise the extra gas is billed twice: once as cost
+     * and once as unused-gas penalty.
      */
     function _postOpCost() internal view virtual returns (uint256) {
         return 30_000;
     }
 
     /**
-     * @dev Worst-case unused-gas penalty (in gas units) that the EntryPoint charges the paymaster's deposit for an
-     * over-provisioned, user-controlled `paymasterPostOpGasLimit`. This penalty is excluded from the `actualGasCost`
-     * reported to {_postOp} (the EntryPoint computes it only after `postOp` returns), so it is priced into the charge
-     * during validation and retained in {_postOp}. Without it, a user could inflate `paymasterPostOpGasLimit` and
-     * have the paymaster absorb the resulting penalty on every operation, draining its deposit.
+     * @dev Portion of the user-controlled `paymasterPostOpGasLimit` that this paymaster already bills through
+     * {_postOpCost}, and on which no unused-gas penalty is therefore charged (see {_postOpGasPenalty}).
      *
-     * The default mirrors the EntryPoint (v0.7-v0.9): a 10% penalty on unused postOp gas, applied only once the
-     * unused amount reaches 40_000 gas. The worst case is a `postOp` that consumes ~0 gas (e.g. it reverts and the
-     * maximum penalty is charged), leaving the whole limit unused.
+     * Extensions that bill extra postOp gas must widen this by the same amount, otherwise the gas they require the
+     * sender to provision is billed twice: once as cost, once as penalty.
      *
-     * NOTE: Override to return 0 when targeting an EntryPoint that has no unused-gas penalty.
+     * IMPORTANT: The value returned here MUST NOT exceed the total postOp gas the paymaster bills. Combined with
+     * {_postOpCost} over-estimating the gas `postOp` actually consumes, that keeps the charge computed in
+     * {_validatePaymasterUserOp} above what the EntryPoint debits. A budget larger than what is billed under-prices
+     * the penalty and settles operations at a loss.
      */
-    function _postOpGasPenalty(uint256 postOpGasLimit) internal view virtual returns (uint256) {
-        return Math.ternary(postOpGasLimit > 40_000, postOpGasLimit / 10, 0);
+    function _postOpGasBudget(PackedUserOperation calldata /* userOp */) internal view virtual returns (uint256) {
+        return _postOpCost();
+    }
+
+    /**
+     * @dev Unused-gas penalty (in gas units) that the EntryPoint charges the paymaster's deposit, given
+     * `unusedPostOpGas`: an upper bound on the part of `paymasterPostOpGasLimit` that `postOp` will leave unspent
+     * (see {_postOpGasBudget}). This penalty is excluded from the `actualGasCost` reported to {_postOp} (the
+     * EntryPoint computes it only after `postOp` returns), so it is priced into the charge during validation and
+     * retained in {_postOp}. Without it, a user could inflate `paymasterPostOpGasLimit` and have the paymaster
+     * absorb the resulting penalty on every operation, draining its deposit.
+     *
+     * The default mirrors the 10% penalty the EntryPoint (v0.8-v0.9) applies to unused postOp gas. It deliberately
+     * does not reproduce the EntryPoint's 40_000 gas threshold below which no penalty applies: `unusedPostOpGas` is
+     * an upper bound on the real unused amount, so claiming that relief here can price the charge below the penalty
+     * the EntryPoint actually debits.
+     *
+     * NOTE: Overrides MUST return an upper bound on the real penalty, otherwise the paymaster settles operations at
+     * a loss. Override to return 0 when targeting an EntryPoint that has no unused-gas penalty.
+     */
+    function _postOpGasPenalty(uint256 unusedPostOpGas) internal view virtual returns (uint256) {
+        return unusedPostOpGas / 10;
     }
 
     /// @dev Denominator used for interpreting the `tokenPerNative` returned by {_fetchDetails} as "fixed point" in {_erc20Cost}.
@@ -313,28 +348,34 @@ abstract contract PaymasterERC20 is Paymaster {
      * @dev Lower bound on `tokenPerNative` (see {_fetchDetails} for units). Operations whose `tokenPerNative`
      * is strictly below this value are rejected with `SIG_VALIDATION_FAILED` before {_prefund} runs.
      *
+     * The `token` selected by {_fetchDetails} is passed in so multi-token paymasters can set the bound per
+     * token. The default (0) accepts any price, for all tokens.
+     *
+     * WARNING: When storing per-token bounds (e.g. in a mapping), make sure every token {_fetchDetails} can return
+     * has one. An unset entry reads as 0 and disables the check for that token. Consider returning
+     * `type(uint256).max` for unconfigured tokens so they are rejected.
      * To pick a value, decide:
      *
      * * `minCharge`: smallest token amount you want to bill per op (e.g. `0.01 USDC = 10_000` units).
      * * `minGasCost`: smallest `actualGasCost + _postOpCost() * actualUserOpFeePerGas` you expect, in wei
      *   (= `minGas * minFeePerGas`; `minFeePerGas` can be as low as 1 wei on some L2s).
      *
-     * Then set `_minTokensPerNative() >= minCharge * _tokenPerNativeDenominator() / minGasCost`.
+     * Then set `_minTokensPerNative(token) >= minCharge * _tokenPerNativeDenominator() / minGasCost`.
      *
      * Example: a USDC (6 decimals) paymaster on a chain with `minFeePerGas = 1 gwei`, sponsoring
      * ops of at least 100_000 gas and charging at least 0.01 USDC per op:
      *
      * ```solidity
-     * function _minTokensPerNative() internal view override returns (uint256) {
+     * function _minTokensPerNative(IERC20) internal view override returns (uint256) {
      *     return 100e6; // = 1e4 (0.01 USDC) * 1e18 / 1e14 (100_000 gas * 1 gwei) = 100 USDC/ETH
      * }
      * ```
      *
-     * WARNING: Setting `_minTokensPerNative()` below `minCharge * _tokenPerNativeDenominator() / minGasCost`
+     * WARNING: Setting `_minTokensPerNative(IERC20)` below `minCharge * _tokenPerNativeDenominator() / minGasCost`
      * lets {_erc20Cost} round to zero or to dust for the cheapest ops the paymaster accepts,
      * sponsoring them at a low (or zero) price.
      */
-    function _minTokensPerNative() internal view virtual returns (uint256) {
+    function _minTokensPerNative(IERC20 /*token*/) internal view virtual returns (uint256) {
         return 0;
     }
 

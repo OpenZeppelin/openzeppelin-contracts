@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.31;
 
 import {Test} from "forge-std/Test.sol";
 import {RLP} from "@openzeppelin/contracts/utils/RLP.sol";
@@ -72,6 +72,15 @@ contract RLPTest is Test {
         list[0] = RLP.encode(input);
 
         assertEq(RLP.encoder().push(input).encode(), RLP.encode(list));
+    }
+
+    function testEncodeDirtyAddress(address input, uint96 dirt) external pure {
+        address dirty;
+        assembly ("memory-safe") {
+            dirty := or(input, shl(160, dirt))
+        }
+
+        assertEq(RLP.encode(dirty), abi.encodePacked(bytes1(0x94), input));
     }
 
     function testEncodeUint256(uint256 input) external pure {

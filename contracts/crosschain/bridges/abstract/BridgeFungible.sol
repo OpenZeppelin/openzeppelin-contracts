@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (crosschain/bridges/abstract/BridgeFungible.sol)
 
-pragma solidity ^0.8.26;
+pragma solidity ^0.8.31;
 
-import {InteroperableAddress} from "../../../utils/draft-InteroperableAddress.sol";
 import {Context} from "../../../utils/Context.sol";
-import {ERC7786Recipient} from "../../ERC7786Recipient.sol";
+import {InteroperableAddress} from "../../../utils/draft-InteroperableAddress.sol";
 import {CrosschainLinked} from "../../CrosschainLinked.sol";
+import {ERC7786Recipient} from "../../ERC7786Recipient.sol";
 
 /**
  * @dev Base contract for bridging ERC-20 between chains using an ERC-7786 gateway.
@@ -26,10 +26,7 @@ abstract contract BridgeFungible is Context, CrosschainLinked {
     /// @dev Emitted when a crosschain ERC-20 transfer is received.
     event CrosschainFungibleTransferReceived(bytes32 indexed receiveId, bytes from, address indexed to, uint256 amount);
 
-    /// @dev Revert reason when the address part of the interoperable address is empty.
-    error CrosschainFungibleEmptyAddress();
-
-    /// @dev The receiver address is not a valid EVM address (wrong length or zero).
+    /// @dev Revert reason when the address part of the interoperable address is empty or has an invalid length.
     error CrosschainFungibleInvalidAddress();
 
     /**
@@ -47,15 +44,10 @@ abstract contract BridgeFungible is Context, CrosschainLinked {
      * Note: The `to` parameter is the full InteroperableAddress (chain ref + address).
      */
     function _crosschainTransfer(address from, bytes memory to, uint256 amount) internal virtual returns (bytes32) {
-        (bytes2 chainType, bytes memory chainReference, bytes memory addr) = InteroperableAddress.parseV1(to);
-        require(addr.length > 0, CrosschainFungibleEmptyAddress());
-        // EIP-155 destinations use 20-byte non-zero addresses (see {InteroperableAddress-tryParseEvmV1}).
-        // Accepting other lengths (or the zero address) would lock funds once the receive path rejects them.
-        if (chainType == bytes2(0x0000)) {
-            require(addr.length == 20 && address(bytes20(addr)) != address(0), CrosschainFungibleInvalidAddress());
-        }
-
         _onSend(from, amount);
+
+        (bytes2 chainType, bytes memory chainReference, bytes memory addr) = InteroperableAddress.parseV1(to);
+        require(InteroperableAddress.isValidAddressLength(chainType, addr), CrosschainFungibleInvalidAddress());
 
         bytes32 sendId = _sendMessageToCounterpart(
             InteroperableAddress.formatV1(chainType, chainReference, hex""),
@@ -79,12 +71,7 @@ abstract contract BridgeFungible is Context, CrosschainLinked {
 
         // split payload
         (bytes memory from, bytes memory toEvm, uint256 amount) = abi.decode(payload, (bytes, bytes, uint256));
-        // `toEvm` comes from the ERC-7786 payload; `bytes20(...)` would silently truncate
-        // a longer (e.g. non-EVM) address, mis-delivering the assets to a wrong account.
-        // The zero address is also rejected: unlocking/minting there is irreversible fund loss.
-        require(toEvm.length == 20, CrosschainFungibleInvalidAddress());
         address to = address(bytes20(toEvm));
-        require(to != address(0), CrosschainFungibleInvalidAddress());
 
         _onReceive(to, amount);
 

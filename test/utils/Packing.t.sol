@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// This file was procedurally generated from scripts/generate/templates/Packing.t.js.
+// This file was procedurally generated from scripts/generate/templates/Packing.t.sol.eta.
 
 pragma solidity ^0.8.20;
 
@@ -989,5 +989,17 @@ contract PackingTest is Test {
 
         assertEq(newValue, container.replace_32_28(newValue, offset).extract_32_28(offset));
         assertEq(container, container.replace_32_28(newValue, offset).replace_32_28(oldValue, offset));
+    }
+
+    function testDirtyOffset(bytes32 container, bytes1 newValue, uint8 offset) external pure {
+        offset = uint8(bound(offset, 0, 31));
+
+        uint8 dirtyOffset;
+        assembly ("memory-safe") {
+            dirtyOffset := or(offset, shl(8, not(0)))
+        }
+
+        assertEq(container.extract_32_1(dirtyOffset), container.extract_32_1(offset));
+        assertEq(container.replace_32_1(newValue, dirtyOffset), container.replace_32_1(newValue, offset));
     }
 }

@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/**/*.ya?ml'
 
+permissions:
+  contents: read # actions/checkout
+
 jobs:
   lint:
     runs-on: ubuntu-latest

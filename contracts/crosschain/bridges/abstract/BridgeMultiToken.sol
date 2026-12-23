@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts (last updated v5.7.0) (crosschain/bridges/abstract/BridgeMultiToken.sol)
 
-pragma solidity ^0.8.26;
+pragma solidity ^0.8.31;
 
-import {InteroperableAddress} from "../../../utils/draft-InteroperableAddress.sol";
 import {Context} from "../../../utils/Context.sol";
-import {ERC7786Recipient} from "../../ERC7786Recipient.sol";
+import {InteroperableAddress} from "../../../utils/draft-InteroperableAddress.sol";
 import {CrosschainLinked} from "../../CrosschainLinked.sol";
+import {ERC7786Recipient} from "../../ERC7786Recipient.sol";
 
 /**
  * @dev Base contract for bridging ERC-1155 between chains using an ERC-7786 gateway.
@@ -41,10 +41,7 @@ abstract contract BridgeMultiToken is Context, CrosschainLinked {
         bytes data
     );
 
-    /// @dev Revert reason when the address part of the interoperable address is empty.
-    error CrosschainMultiTokenEmptyAddress();
-
-    /// @dev The receiver address is not a valid EVM address (wrong length or zero).
+    /// @dev Revert reason when the address part of the interoperable address is empty or has an invalid length.
     error CrosschainMultiTokenInvalidAddress();
 
     /**
@@ -60,15 +57,10 @@ abstract contract BridgeMultiToken is Context, CrosschainLinked {
         uint256[] memory values,
         bytes memory data
     ) internal virtual returns (bytes32) {
-        (bytes2 chainType, bytes memory chainReference, bytes memory addr) = to.parseV1();
-        require(addr.length > 0, CrosschainMultiTokenEmptyAddress());
-        // EIP-155 destinations use 20-byte non-zero addresses (see {InteroperableAddress-tryParseEvmV1}).
-        // Accepting other lengths (or the zero address) would lock funds once the receive path rejects them.
-        if (chainType == bytes2(0x0000)) {
-            require(addr.length == 20 && address(bytes20(addr)) != address(0), CrosschainMultiTokenInvalidAddress());
-        }
-
         _onSend(from, ids, values);
+
+        (bytes2 chainType, bytes memory chainReference, bytes memory addr) = to.parseV1();
+        require(InteroperableAddress.isValidAddressLength(chainType, addr), CrosschainMultiTokenInvalidAddress());
 
         bytes32 sendId = _sendMessageToCounterpart(
             InteroperableAddress.formatV1(chainType, chainReference, hex""),
@@ -92,12 +84,7 @@ abstract contract BridgeMultiToken is Context, CrosschainLinked {
         // split payload
         (bytes memory from, bytes memory toEvm, uint256[] memory ids, uint256[] memory values, bytes memory data) = abi
             .decode(payload, (bytes, bytes, uint256[], uint256[], bytes));
-        // `toEvm` comes from the ERC-7786 payload; `bytes20(...)` would silently truncate
-        // a longer (e.g. non-EVM) address, mis-delivering the assets to a wrong account.
-        // The zero address is also rejected: unlocking/minting there is irreversible fund loss.
-        require(toEvm.length == 20, CrosschainMultiTokenInvalidAddress());
         address to = address(bytes20(toEvm));
-        require(to != address(0), CrosschainMultiTokenInvalidAddress());
 
         _onReceive(to, ids, values, data);
 
