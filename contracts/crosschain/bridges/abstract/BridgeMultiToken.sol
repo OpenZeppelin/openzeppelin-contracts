@@ -41,8 +41,8 @@ abstract contract BridgeMultiToken is Context, CrosschainLinked {
         bytes data
     );
 
-    /// @dev Revert reason when the address part of the interoperable address is empty, has an invalid length, or is
-    /// the zero EVM address.
+    /// @dev Revert reason when the address part of the interoperable address is rejected by
+    /// {_isValidReceiver-bytes2-bytes-bytes-}.
     error CrosschainMultiTokenInvalidAddress();
 
     /**

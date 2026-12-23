@@ -30,8 +30,8 @@ abstract contract BridgeNonFungible is Context, CrosschainLinked {
         uint256 tokenId
     );
 
-    /// @dev Revert reason when the address part of the interoperable address is empty, has an invalid length, or is
-    /// the zero EVM address.
+    /// @dev Revert reason when the address part of the interoperable address is rejected by
+    /// {_isValidReceiver-bytes2-bytes-bytes-}.
     error CrosschainNonFungibleInvalidAddress();
 
     /**

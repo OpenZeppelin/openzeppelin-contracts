@@ -26,8 +26,8 @@ abstract contract BridgeFungible is Context, CrosschainLinked {
     /// @dev Emitted when a crosschain ERC-20 transfer is received.
     event CrosschainFungibleTransferReceived(bytes32 indexed receiveId, bytes from, address indexed to, uint256 amount);
 
-    /// @dev Revert reason when the address part of the interoperable address is empty, has an invalid length, or is
-    /// the zero EVM address.
+    /// @dev Revert reason when the address part of the interoperable address is rejected by
+    /// {_isValidReceiver-bytes2-bytes-bytes-}.
     error CrosschainFungibleInvalidAddress();
 
     /**
