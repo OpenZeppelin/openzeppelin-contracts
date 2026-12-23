@@ -4,9 +4,12 @@
 pragma solidity ^0.8.31;
 
 import {ERC7579Utils, Mode, CallType, ExecType} from "../account/utils/draft-ERC7579Utils.sol";
-import {IERC7786GatewaySource} from "../interfaces/IERC7786.sol";
+import {IERC7786GatewaySource, IERC7786Recipient} from "../interfaces/IERC7786.sol";
+import {IERC721Receiver} from "../token/ERC721/IERC721Receiver.sol";
+import {IERC1155Receiver} from "../token/ERC1155/IERC1155Receiver.sol";
 import {Bytes} from "../utils/Bytes.sol";
 import {InteroperableAddress} from "../utils/draft-InteroperableAddress.sol";
+import {IERC165, ERC165} from "../utils/introspection/ERC165.sol";
 import {ERC7786Recipient} from "./ERC7786Recipient.sol";
 
 /**
@@ -16,7 +19,7 @@ import {ERC7786Recipient} from "./ERC7786Recipient.sol";
  * A {CrosschainRemoteExecutor} address can be seen as the local identity of a remote executor on another chain. It
  * holds assets and permissions for the sake of its controller.
  */
-contract CrosschainRemoteExecutor is ERC7786Recipient {
+contract CrosschainRemoteExecutor is IERC7786Recipient, ERC7786Recipient, ERC165, IERC721Receiver, IERC1155Receiver {
     using Bytes for bytes;
     using ERC7579Utils for *;
 
@@ -32,8 +35,46 @@ contract CrosschainRemoteExecutor is ERC7786Recipient {
     /// @dev Reverted when a non-controller tries to relay instructions to this executor.
     error AccessRestricted();
 
+    /**
+     * @dev Sets the initial gateway and controller.
+     *
+     * IMPORTANT: `initialController` must be byte-for-byte identical to the sender reported by `initialGateway` for
+     * the controller (typically `InteroperableAddress.formatEvmV1(chainid, addr)` for EVM chains). Encodings that
+     * decode to the same address but differ in bytes (e.g. a chain reference with leading zeros, or no chain
+     * reference) are accepted but never authorized. A mismatch permanently prevents the executor from receiving
+     * instructions, including the ones that would {reconfigure} it.
+     */
     constructor(address initialGateway, bytes memory initialController) {
         _setup(initialGateway, initialController);
+    }
+
+    /// @dev Accepts native currency sent to the executor, such as withdrawal payouts.
+    receive() external payable virtual {}
+
+    /// @inheritdoc IERC165
+    function supportsInterface(bytes4 interfaceId) public view virtual override(IERC165, ERC165) returns (bool) {
+        return interfaceId == type(IERC1155Receiver).interfaceId || super.supportsInterface(interfaceId);
+    }
+
+    /// @inheritdoc IERC721Receiver
+    function onERC721Received(address, address, uint256, bytes memory) public virtual returns (bytes4) {
+        return this.onERC721Received.selector;
+    }
+
+    /// @inheritdoc IERC1155Receiver
+    function onERC1155Received(address, address, uint256, uint256, bytes memory) public virtual returns (bytes4) {
+        return this.onERC1155Received.selector;
+    }
+
+    /// @inheritdoc IERC1155Receiver
+    function onERC1155BatchReceived(
+        address,
+        address,
+        uint256[] memory,
+        uint256[] memory,
+        bytes memory
+    ) public virtual returns (bytes4) {
+        return this.onERC1155BatchReceived.selector;
     }
 
     /// @dev Accessor that returns the address of the gateway used by this remote executor.
@@ -52,6 +93,10 @@ contract CrosschainRemoteExecutor is ERC7786Recipient {
     /**
      * @dev Endpoint allowing the controller to reconfigure the executor. This must be called by the executor itself
      * following an instruction from the controller.
+     *
+     * IMPORTANT: `newController` must be byte-for-byte identical to the sender reported by `newGateway` for the
+     * controller (typically `InteroperableAddress.formatEvmV1(chainid, addr)` for EVM chains). A mismatch permanently
+     * prevents the executor from receiving instructions, including the ones that would reconfigure it again.
      */
     function reconfigure(address newGateway, bytes memory newController) public virtual {
         require(msg.sender == address(this), AccessRestricted());
@@ -64,7 +109,9 @@ contract CrosschainRemoteExecutor is ERC7786Recipient {
         // supportsAttribute returns data, accounts without code would fail that test (nothing returned).
         IERC7786GatewaySource(gateway_).supportsAttribute(bytes4(0));
 
-        // Reject any controller that could never match a sender reported by the gateway (see _isAuthorizedGateway).
+        // Reject controllers that are not well-formed ERC-7930 addresses (malformed, trailing bytes or invalid address
+        // length). This does not guarantee that the controller matches the sender encoding used by the gateway (see
+        // _isAuthorizedGateway), which compares bytes exactly.
         (bytes2 chainType, , bytes memory addr) = InteroperableAddress.parseV1(controller_, true);
         require(
             InteroperableAddress.isValidAddressLength(chainType, addr),

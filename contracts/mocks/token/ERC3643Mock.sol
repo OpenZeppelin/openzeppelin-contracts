@@ -4,9 +4,10 @@ pragma solidity ^0.8.31;
 
 import {Ownable} from "../../access/Ownable.sol";
 import {IERC20} from "../../interfaces/IERC20.sol";
-import {IERC3643Identity} from "../../interfaces/IERC3643.sol";
+import {IERC3643, IERC3643Identity} from "../../interfaces/IERC3643.sol";
 import {ERC20} from "../../token/ERC20/ERC20.sol";
 import {ERC3643} from "../../token/ERC3643/ERC3643.sol";
+import {ERC165} from "../../utils/introspection/ERC165.sol";
 
 contract ERC3643Mock is ERC3643, Ownable {
     constructor(
@@ -21,6 +22,23 @@ contract ERC3643Mock is ERC3643, Ownable {
     // Agents are not modeled: only the owner passes the admin check.
     function _checkAdmin() internal view override {
         _checkOwner();
+    }
+}
+
+
+/// @dev Token that answers the {IERC3643} interface ID through ERC-165, to check the ID against the ERC.
+contract ERC3643ERC165Mock is ERC3643Mock, ERC165 {
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        address identityRegistry_,
+        address compliance_,
+        address onchainID_,
+        address owner_
+    ) ERC3643Mock(name_, symbol_, identityRegistry_, compliance_, onchainID_, owner_) {}
+
+    function supportsInterface(bytes4 interfaceId) public view virtual override returns (bool) {
+        return interfaceId == type(IERC3643).interfaceId || super.supportsInterface(interfaceId);
     }
 }
 
