@@ -8,8 +8,9 @@ import {IERC4626} from "./IERC4626.sol";
 /**
  * @dev Multi-Asset ERC-4626 Vaults, as defined in https://eips.ethereum.org/EIPS/eip-7575
  *
- * NOTE: This interface extends {IERC4626}, including the ERC-20 methods that ERC-7575 excludes. A vault whose {share}
- * is a separate token must still implement them, for example as functions that revert.
+ * NOTE: This interface extends {IERC4626}, including the ERC-20 methods that ERC-7575 excludes. A contract that
+ * inherits from this interface must implement them even if {share} is a separate token, for example as functions
+ * that revert. This is not a requirement of ERC-7575.
  *
  * NOTE: `type(IERC7575).interfaceId` does not include the functions inherited from {IERC4626}. The ERC-165 identifier
  * of ERC-7575 is `type(IERC4626).interfaceId ^ type(IERC7575).interfaceId` (`0x2f0a18c5`).
