@@ -460,11 +460,17 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
      * resolvable: `lost` still resolves to the old identity, `updated` to the new one.
      * The old registration is deleted only after all migration steps.
      *
-     * The frozen amount and frozen status move from `lost` to `updated` before the balance,
+     * The frozen amount and the wallet freeze move from `lost` to `updated` before the balance,
      * so the compliance notification inside {_forcedTransfer} already sees the recovered
-     * tokens frozen on `updated`. The frozen status moved is the one set through
-     * {setAddressFrozen}; restrictions that a derived {isFrozen} adds on top of it (e.g. a
-     * global or identity-level freeze) are not copied to `updated`.
+     * tokens frozen on `updated`.
+     *
+     * Only the wallet freeze moves: the per-account flag that {_setAddressFrozen} stores in
+     * this contract. It is read from storage, not through {isFrozen}. If a derived {isFrozen}
+     * also reports an account as frozen for another reason (e.g. a token-wide or
+     * identity-level freeze), that freeze is not tied to the `lost` wallet, so it is not
+     * written on `updated`. Whether it also covers `updated` is up to that {isFrozen} override.
+     * A derived contract that overrides {_setAddressFrozen} to store the freeze elsewhere must
+     * also override {_recoveryAddress} to move it.
      *
      * A zero `lost` or `updated` reverts in {_forcedTransfer} ({ERC20InvalidSender} /
      * {ERC20InvalidReceiver}), so overrides that keep the balance migration on that path
