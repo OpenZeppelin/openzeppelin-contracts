@@ -78,8 +78,10 @@ import {ERC4626} from "./ERC4626.sol";
  * ====
  *
  * NOTE: {ERC20Capped} bounds {totalSupply}, which excludes shares owed to Claimable deposits when shares are minted
- * at claim time. Vaults that cap their supply should check the cap against the shares already promised when
- * fulfilling deposits, and cap {maxDeposit} and {maxMint} accordingly, since Requests cannot be cancelled.
+ * at claim time. Since Requests cannot be cancelled, vaults that cap their supply should check the cap against the
+ * shares already promised when fulfilling deposits, or when accepting them for strategies that fulfill automatically
+ * (see {ERC7540DelayDeposit}). If {maxDeposit} and {maxMint} are also capped, strategies that price claims from these
+ * limits (see {ERC7540AdminDeposit}) require both to be reduced at the same ratio.
  */
 abstract contract ERC7540 is ERC20, IERC4626, ERC165, IERC7540, IERC7575Share {
     using Math for uint256;
