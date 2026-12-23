@@ -185,9 +185,9 @@ library RateLimiter {
      * side effect of {updateSettings-struct-RateLimiter-RefillingBucket-uint48-uint208} when the replenishing rate is
      * modified. It must be called per key; there is no mechanism to sync all entries at once.
      *
-     * WARNING: Any partial refill not yet credited as a whole unit is discarded. Calling this function
-     * repeatedly, at an interval shorter than the time it takes to refill one unit (`window / capacity`), prevents the
-     * bucket from refilling at all. Access to this function should be restricted accordingly.
+     * WARNING: Any partial refill not yet credited as a whole unit is discarded. Calling this function repeatedly, at
+     * an interval shorter than the time it takes to refill one unit (`window / capacity`), prevents the bucket from
+     * refilling at all. Access to this function should be restricted accordingly.
      */
     function sync(RefillingBucket storage self, bytes32 key) internal {
         self._items[key] = RefillingBucketItem({_lastTimepoint: Time.timestamp(), _lastUsed: uint208(used(self, key))});
