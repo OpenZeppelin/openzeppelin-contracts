@@ -76,6 +76,12 @@ import {ERC4626} from "./ERC4626.sol";
  * must NOT be combined with {ERC20FlashMint}: flash-minting shares temporarily inflates the total supply without
  * increasing collateral, corrupting the exchange rate applied during the flash loan.
  * ====
+ *
+ * NOTE: {ERC20Capped} bounds {totalSupply}, which excludes shares owed to Claimable deposits when shares are minted
+ * at claim time. Since Requests cannot be cancelled, vaults that cap their supply should check the cap against the
+ * shares already promised when fulfilling deposits, or when accepting them for strategies that fulfill automatically
+ * (see {ERC7540DelayDeposit}). If {maxDeposit} and {maxMint} are also capped, strategies that price claims from these
+ * limits (see {ERC7540AdminDeposit}) require both to be reduced at the same ratio.
  */
 abstract contract ERC7540 is ERC20, IERC4626, ERC165, IERC7540, IERC7575Share {
     using Math for uint256;
@@ -340,12 +346,24 @@ abstract contract ERC7540 is ERC20, IERC4626, ERC165, IERC7540, IERC7575Share {
         return _isRedeemAsync() ? _claimableRedeemRequest(requestId, controller) : 0;
     }
 
-    /// @dev Returns the total amount of underlying assets currently pending in deposit Requests.
+    /**
+     * @dev Total assets received through deposit Requests for which shares have not been minted yet.
+     *
+     * When shares are minted at claim time ({_depositShareOrigin} returns `address(0)`), this includes Claimable
+     * Requests. When shares are pre-minted, it is cleared at fulfillment. Use {pendingDepositRequest} for the state of
+     * a single Request.
+     */
     function totalPendingDepositAssets() public view virtual returns (uint256) {
         return _totalPendingDepositAssets;
     }
 
-    /// @dev Returns the total amount of vault shares currently pending in redeem Requests.
+    /**
+     * @dev Total shares removed from {totalSupply} by redeem Requests whose assets have not been paid out yet.
+     *
+     * When shares are burned at request time ({_redeemShareDestination} returns `address(0)`), this includes Pending
+     * Requests. When shares are escrowed, they are only added at fulfillment. Use {pendingRedeemRequest} for the state
+     * of a single Request.
+     */
     function totalPendingRedeemShares() public view virtual returns (uint256) {
         return _totalPendingRedeemShares;
     }
