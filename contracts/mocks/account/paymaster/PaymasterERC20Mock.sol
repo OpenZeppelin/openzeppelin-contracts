@@ -129,10 +129,17 @@ abstract contract PaymasterERC20GuarantorMock is PaymasterERC20Mock, PaymasterER
                 : address(0);
     }
 
-    function _postOpGasBudget(
+    function _fetchPrefunder(
         PackedUserOperation calldata userOp
+    ) internal view virtual override(PaymasterERC20, PaymasterERC20Guarantor) returns (address) {
+        return super._fetchPrefunder(userOp);
+    }
+
+    function _postOpGasBudget(
+        PackedUserOperation calldata userOp,
+        address prefunder
     ) internal view virtual override(PaymasterERC20, PaymasterERC20Guarantor) returns (uint256) {
-        return super._postOpGasBudget(userOp);
+        return super._postOpGasBudget(userOp, prefunder);
     }
 
     function _refund(
@@ -256,10 +263,17 @@ contract PaymasterERC20GuarantorReducingMock is PaymasterERC20ReducingMock, Paym
         return 0;
     }
 
-    function _postOpGasBudget(
+    function _fetchPrefunder(
         PackedUserOperation calldata userOp
+    ) internal view virtual override(PaymasterERC20, PaymasterERC20Guarantor) returns (address) {
+        return super._fetchPrefunder(userOp);
+    }
+
+    function _postOpGasBudget(
+        PackedUserOperation calldata userOp,
+        address prefunder
     ) internal view virtual override(PaymasterERC20, PaymasterERC20Guarantor) returns (uint256) {
-        return super._postOpGasBudget(userOp);
+        return super._postOpGasBudget(userOp, prefunder);
     }
 
     function _prefund(

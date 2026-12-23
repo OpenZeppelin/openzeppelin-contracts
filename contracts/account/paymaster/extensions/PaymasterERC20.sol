@@ -96,12 +96,14 @@ abstract contract PaymasterERC20 is Paymaster {
     ) internal virtual override returns (bytes memory context, uint256 validationData) {
         IERC20 token;
         uint256 tokenPerNative;
-        address userOpSender = userOp.sender;
         (validationData, token, tokenPerNative) = _fetchDetails(userOp, userOpHash);
 
         if (
             uint160(validationData) == ERC4337Utils.SIG_VALIDATION_FAILED || tokenPerNative < _minTokensPerNative(token)
         ) return (bytes(""), ERC4337Utils.SIG_VALIDATION_FAILED);
+
+        // Fetched only once, so that the penalty and the prefund are priced for the same prefunder.
+        address expectedPrefunder = _fetchPrefunder(userOp);
 
         // Worst-case unused-gas penalty that the EntryPoint may debit from the paymaster's deposit for the
         // user-controlled `paymasterPostOpGasLimit` (see {_postOpGasPenalty}). The EntryPoint computes this penalty
@@ -113,7 +115,7 @@ abstract contract PaymasterERC20 is Paymaster {
         // through {_postOpCost}, so charging a penalty on it would bill the sender twice for gas the paymaster
         // itself demanded.
         uint256 penaltyGas = _postOpGasPenalty(
-            userOp.paymasterPostOpGasLimit().saturatingSub(_postOpGasBudget(userOp))
+            userOp.paymasterPostOpGasLimit().saturatingSub(_postOpGasBudget(userOp, expectedPrefunder))
         );
 
         // Saturating arithmetic keeps an overflow in the native cost from wrapping: it saturates to
@@ -133,7 +135,7 @@ abstract contract PaymasterERC20 is Paymaster {
             userOpHash,
             token,
             tokenPerNative,
-            userOpSender,
+            expectedPrefunder,
             maxTokenCost
         );
 
@@ -152,6 +154,18 @@ abstract contract PaymasterERC20 is Paymaster {
                     validationData
                 )
                 : (bytes(""), ERC4337Utils.SIG_VALIDATION_FAILED);
+    }
+
+    /**
+     * @dev Returns the address expected to pay the prefund of the user operation, and to receive the refund. Defaults
+     * to `userOp.sender`.
+     *
+     * Called once per validation. The result is passed to {_postOpGasBudget} and {_prefund}, which should use it
+     * instead of resolving the prefunder again: a value derived from an external call (e.g. an ERC-1271 signature
+     * check) may differ from one call to the next.
+     */
+    function _fetchPrefunder(PackedUserOperation calldata userOp) internal view virtual returns (address) {
+        return userOp.sender;
     }
 
     /**
@@ -235,22 +249,42 @@ abstract contract PaymasterERC20 is Paymaster {
      * guarantor adds its extra postOp cost or zeroes it out after pulling from the user) and must
      * return the value that was effectively charged.
      *
+     * If `prefunder` holds no tokens, the refund may have to create its balance slot, which costs far more than what
+     * {_postOpCost} covers. In that case, a first transfer of 1 token unit is used to measure that cost, which is
+     * deducted from the rest of the refund and included in the returned `actualAmount`.
+     *
      * Requirements:
      *
      * - `actualAmount <= prefundAmount`.
      */
     function _refund(
         IERC20 token,
-        uint256 /* tokenPerNative */,
+        uint256 tokenPerNative,
         uint256 actualAmount_,
-        uint256 /* actualUserOpFeePerGas */,
+        uint256 actualUserOpFeePerGas,
         address prefunder,
         uint256 prefundAmount,
         bytes calldata /* prefundContext */
     ) internal virtual returns (bool success, uint256 actualAmount) {
         // Under ERC-4337 EntryPoint, `actualGasCost <= maxCost` and `actualUserOpFeePerGas <= maxFeePerGas`,
         // so `actualAmount_ <= prefundAmount` holds.
-        return (token.trySafeTransfer(prefunder, prefundAmount - actualAmount_), actualAmount_);
+        uint256 refundAmount = prefundAmount - actualAmount_;
+
+        if (refundAmount > 0 && token.balanceOf(prefunder) == 0) {
+            uint256 gasBefore = gasleft();
+            if (!token.trySafeTransfer(prefunder, 1)) return (false, actualAmount_);
+            refundAmount -= 1;
+
+            // The prefund covers the whole `paymasterPostOpGasLimit`, which bounds the gas measured here. The cap only
+            // matters if that gas is worth less than the token unit that was just sent.
+            uint256 extraAmount = _erc20Cost((gasBefore - gasleft()) * actualUserOpFeePerGas, tokenPerNative).min(
+                refundAmount
+            );
+            refundAmount -= extraAmount;
+            actualAmount_ += extraAmount;
+        }
+
+        return (token.trySafeTransfer(prefunder, refundAmount), actualAmount_);
     }
 
     /**
@@ -298,6 +332,8 @@ abstract contract PaymasterERC20 is Paymaster {
      * NOTE: Extensions that bill extra postOp gas through a separate cost (rather than by widening this virtual)
      * must also widen {_postOpGasBudget} by the same amount, otherwise the extra gas is billed twice: once as cost
      * and once as unused-gas penalty.
+     *
+     * NOTE: This does not include the creation of the prefunder's balance slot, which {_refund} measures and bills.
      */
     function _postOpCost() internal view virtual returns (uint256) {
         return 30_000;
@@ -308,14 +344,18 @@ abstract contract PaymasterERC20 is Paymaster {
      * {_postOpCost}, and on which no unused-gas penalty is therefore charged (see {_postOpGasPenalty}).
      *
      * Extensions that bill extra postOp gas must widen this by the same amount, otherwise the gas they require the
-     * sender to provision is billed twice: once as cost, once as penalty.
+     * sender to provision is billed twice: once as cost, once as penalty. `prefunder` is the address returned by
+     * {_fetchPrefunder} for this operation.
      *
      * IMPORTANT: The value returned here MUST NOT exceed the total postOp gas the paymaster bills. Combined with
      * {_postOpCost} over-estimating the gas `postOp` actually consumes, that keeps the charge computed in
      * {_validatePaymasterUserOp} above what the EntryPoint debits. A budget larger than what is billed under-prices
      * the penalty and settles operations at a loss.
      */
-    function _postOpGasBudget(PackedUserOperation calldata /* userOp */) internal view virtual returns (uint256) {
+    function _postOpGasBudget(
+        PackedUserOperation calldata /* userOp */,
+        address /* prefunder */
+    ) internal view virtual returns (uint256) {
         return _postOpCost();
     }
 

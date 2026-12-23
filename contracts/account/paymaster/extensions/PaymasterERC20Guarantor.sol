@@ -36,7 +36,17 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
     event UserOperationGuaranteed(bytes32 indexed userOpHash, address indexed guarantor, uint256 prefundAmount);
 
     /**
-     * @dev Prefunds the user operation using either the guarantor or the default prefunder, and
+     * @dev See {PaymasterERC20-_fetchPrefunder}. Returns the guarantor given by {_fetchGuarantor}, if there is one.
+     *
+     * An operation is guaranteed if its prefunder is not `userOp.sender`.
+     */
+    function _fetchPrefunder(PackedUserOperation calldata userOp) internal view virtual override returns (address) {
+        address guarantor = _fetchGuarantor(userOp);
+        return guarantor == address(0) ? super._fetchPrefunder(userOp) : guarantor;
+    }
+
+    /**
+     * @dev Prefunds the user operation from `prefunder_` (the guarantor for guaranteed operations), and
      * appends `userOp.sender` to the tail of `prefundContext` so the refund process can identify
      * the user operation sender.
      *
@@ -67,11 +77,9 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
         override
         returns (bool success, address prefunder, uint256 prefundAmount, bytes memory prefundContext)
     {
-        address guarantor = _guarantorOf(userOp);
-        bool isGuaranteed = guarantor != address(0);
+        bool isGuaranteed = prefunder_ != userOp.sender;
 
-        // If there is a guarantor, add more funds to cover the extra postOp cost
-        // and set the guarantor as the prefunder.
+        // If there is a guarantor, add more funds to cover the extra postOp cost.
         if (isGuaranteed) {
             // Reject before pulling funds if the postOp gas budget can't cover the guaranteed {_refund};
             // otherwise postOp reverts and strands the guarantor's prefund (see {PaymasterERC20-_postOp}).
@@ -82,7 +90,6 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
             // so the bad value reaches `trySafeTransferFrom` and fails there, instead of reverting here.
             uint256 guaranteedPostOpCost = _erc20Cost(_guaranteedPostOpCost() * userOp.maxFeePerGas(), tokenPerNative);
             prefundAmount_ = prefundAmount_.saturatingAdd(guaranteedPostOpCost);
-            prefunder_ = guarantor;
         }
         (success, prefunder, prefundAmount, prefundContext) = super._prefund(
             userOp,
@@ -92,7 +99,7 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
             prefunder_,
             prefundAmount_
         );
-        if (prefunder == guarantor) {
+        if (isGuaranteed && prefunder == prefunder_) {
             emit UserOperationGuaranteed(userOpHash, prefunder, prefundAmount);
         }
         return (success, prefunder, prefundAmount, abi.encodePacked(prefundContext, userOp.sender));
@@ -107,7 +114,8 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
      * * **Guaranteed**: augment `actualAmount` by {_guaranteedPostOpCost} * `actualUserOpFeePerGas`
      *   (priced in tokens), pull it from `userOp.sender`, and call {PaymasterERC20-_refund} with
      *   `actualAmount = 0` so the guarantor gets the full `prefundAmount` back. If the user fails to pay,
-     *   the guarantor absorbs the GUARANTEED cost (not the base cost).
+     *   the guarantor absorbs the GUARANTEED cost (not the base cost). In both cases, a guarantor that holds no
+     *   tokens when the refund is sent also pays for the creation of its balance slot (see {PaymasterERC20-_refund}).
      *
      * NOTE: For guaranteed ops, the returned `effectiveAmount` mirrors the value emitted in
      * {UserOperationGuaranteed}: the guarantor's inflated `actualAmount`, not necessarily the
@@ -167,10 +175,13 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
      * @dev See {PaymasterERC20-_postOpGasBudget}. Widened by {_guaranteedPostOpCost} for guaranteed operations:
      * that is the extra postOp gas they are billed, and which {_prefund} requires them to provision.
      */
-    function _postOpGasBudget(PackedUserOperation calldata userOp) internal view virtual override returns (uint256) {
+    function _postOpGasBudget(
+        PackedUserOperation calldata userOp,
+        address prefunder
+    ) internal view virtual override returns (uint256) {
         return
-            super._postOpGasBudget(userOp) +
-            Math.ternary(_guarantorOf(userOp) == address(0), 0, _guaranteedPostOpCost());
+            super._postOpGasBudget(userOp, prefunder) +
+            Math.ternary(prefunder == userOp.sender, 0, _guaranteedPostOpCost());
     }
 
     /**
@@ -197,11 +208,5 @@ abstract contract PaymasterERC20Guarantor is PaymasterERC20 {
      */
     function _guaranteedPostOpCost() internal view virtual returns (uint256) {
         return 35_000;
-    }
-
-    /// @dev Returns the guarantor given by {_fetchGuarantor}, or `address(0)` if the sender is its own guarantor.
-    function _guarantorOf(PackedUserOperation calldata userOp) private view returns (address) {
-        address guarantor = _fetchGuarantor(userOp);
-        return address(uint160(Math.ternary(guarantor == userOp.sender, 0, uint160(guarantor))));
     }
 }
