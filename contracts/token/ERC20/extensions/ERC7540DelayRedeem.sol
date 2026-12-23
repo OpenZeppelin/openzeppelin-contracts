@@ -35,8 +35,8 @@ import {ERC7540} from "./ERC7540.sol";
  * of them leaves the other claim function uncapped. Such overrides MUST only restrict the limit, never return more
  * than the parent implementation: a larger limit lets a controller claim assets for shares it never requested to
  * redeem. {withdraw} consumes the shares worth the withdrawn assets at the current rate (rounded up), except when
- * it withdraws all the assets the claimable shares are worth: it then consumes all of them, so no remainder worth
- * less than one asset stays in the request.
+ * it withdraws all the assets the claimable shares are worth, if any: it then consumes all of them, so no remainder
+ * worth less than one asset stays in the request.
  *
  * NOTE: This module does not support temporary share custody through {_redeemShareDestination}. The constructor
  * tries to enforce that property, but the check runs once at construction and only sees the value

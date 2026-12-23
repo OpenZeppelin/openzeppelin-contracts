@@ -41,8 +41,8 @@ import {ERC7540} from "./ERC7540.sol";
  * leaves the other claim function uncapped. Such overrides MUST only restrict the limit, never return more than
  * the parent implementation: a larger limit lets a controller claim shares for assets it never deposited.
  * {mint} consumes the assets worth the minted shares at the current rate (rounded up), except when it mints all the
- * shares the claimable assets are worth: it then consumes all of them, so no remainder worth less than one share
- * stays in the request.
+ * shares the claimable assets are worth, if any: it then consumes all of them, so no remainder worth less than one
+ * share stays in the request.
  *
  * NOTE: This module does not support temporary share custody through {_depositShareOrigin}. The constructor
  * tries to enforce that property, but the check runs once at construction and only sees the value
