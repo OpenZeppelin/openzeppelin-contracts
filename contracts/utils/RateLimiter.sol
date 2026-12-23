@@ -124,9 +124,9 @@ library RateLimiter {
      *
      * A `quantity` of 0 is always accepted and does not modify storage.
      *
-     * NOTE: Each successful consumption may lose less than one second of partial refill, because the stored timepoint
-     * is rounded up to a whole second. This is only noticeable for keys consumed every few seconds or more often, such
-     * as a key shared by many callers.
+     * NOTE: While the bucket is not full, each successful consumption discards up to one unit or one second's worth of
+     * refill, whichever is smaller: whole units are always credited, and the stored timepoint is rounded up to a whole
+     * second. It accrues per consumption, so it is negligible unless per-call quantities are small relative to `capacity`.
      */
     function tryConsume(RefillingBucket storage self, bytes32 key, uint256 quantity) internal returns (bool) {
         if (quantity == 0) {
@@ -163,10 +163,10 @@ library RateLimiter {
      * @dev Updates the shared `capacity` and `window` of the limiter, affecting every entry.
      *
      * NOTE: The new settings will retroactively affect all the keys. The new replenishing rate (capacity / window) is
-     * applied from the last timepoint of each key. When a key is not fully replenished, that timepoint is the
-     * previous timepoint moved forward by the time it took to refill the credited units, rounded up to a whole second,
-     * which may precede its last consumption by less than one unit-period (`window / capacity` seconds under the
-     * previous settings); that interval is re-accounted at the new rate.
+     * applied from the last timepoint of each key. When a key is not fully replenished, that timepoint is the first
+     * whole second at or after the moment its last whole unit was refilled. It may precede the key's last consumption
+     * by less than one unit-period (`window / capacity` seconds under the previous settings); that interval is
+     * re-accounted at the new rate.
      * Therefore, if the new settings correspond to a faster replenishing rate, some quantity may become available
      * immediately. Conversely, if the new settings correspond to a slower replenishing rate, some quantity that would
      * otherwise be available immediately may become unavailable. This side effect can be mitigated by calling {sync}
@@ -196,10 +196,9 @@ library RateLimiter {
      * @dev Computes the current `used` and `available` quantities of the `key` bucket, along with the timepoint from
      * which any further refill should be accounted.
      *
-     * If the bucket is fully replenished, the timepoint is the current timestamp. Otherwise, it is the previous
-     * timepoint moved forward by the time it took to refill the credited units, rounded up to a whole second, so that
-     * the partial refill accrued after that second is kept when the entry is updated, while the fraction of a second
-     * before it is lost.
+     * If the bucket is fully replenished, the timepoint is the current timestamp. Otherwise, it is the first whole
+     * second at or after the moment the last whole unit was refilled. When the entry is updated, any refill accrued
+     * between that moment and that second is discarded, and any refill accrued after it is kept.
      *
      * NOTE: A `window` of 0 is treated as 1 second in the refill computation.
      */
