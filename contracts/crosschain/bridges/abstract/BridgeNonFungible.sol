@@ -30,7 +30,8 @@ abstract contract BridgeNonFungible is Context, CrosschainLinked {
         uint256 tokenId
     );
 
-    /// @dev Revert reason when the address part of the interoperable address is empty or has an invalid length.
+    /// @dev Revert reason when the address part of the interoperable address is empty, has an invalid length, or is
+    /// the zero EVM address.
     error CrosschainNonFungibleInvalidAddress();
 
     /**
@@ -43,6 +44,7 @@ abstract contract BridgeNonFungible is Context, CrosschainLinked {
 
         (bytes2 chainType, bytes memory chainReference, bytes memory addr) = InteroperableAddress.parseV1(to);
         require(InteroperableAddress.isValidAddressLength(chainType, addr), CrosschainNonFungibleInvalidAddress());
+        require(chainType != 0x0000 || bytes20(addr) != bytes20(0), CrosschainNonFungibleInvalidAddress());
 
         bytes32 sendId = _sendMessageToCounterpart(
             InteroperableAddress.formatV1(chainType, chainReference, hex""),

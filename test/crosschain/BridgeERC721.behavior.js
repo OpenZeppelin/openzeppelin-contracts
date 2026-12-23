@@ -184,6 +184,18 @@ export function shouldBehaveLikeBridgeERC721({ chainAIsCustodial = false, chainB
           this.bridgeA.connect(alice).crosschainTransferFrom(alice, to, tokenId),
         ).to.be.revertedWithCustomError(this.bridgeA, 'CrosschainNonFungibleInvalidAddress');
       });
+
+      it('reverts if the receiver is the zero EVM address', async function () {
+        const [alice] = this.accounts;
+        const to = this.helpers.chain.toErc7930(ethers.ZeroAddress);
+
+        await this.tokenA.$_mint(alice, tokenId);
+        await this.tokenA.connect(alice).setApprovalForAll(this.bridgeA, true);
+
+        await expect(
+          this.bridgeA.connect(alice).crosschainTransferFrom(alice, to, tokenId),
+        ).to.be.revertedWithCustomError(this.bridgeA, 'CrosschainNonFungibleInvalidAddress');
+      });
     });
 
     describe('restrictions', function () {

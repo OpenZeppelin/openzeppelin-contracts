@@ -41,7 +41,8 @@ abstract contract BridgeMultiToken is Context, CrosschainLinked {
         bytes data
     );
 
-    /// @dev Revert reason when the address part of the interoperable address is empty or has an invalid length.
+    /// @dev Revert reason when the address part of the interoperable address is empty, has an invalid length, or is
+    /// the zero EVM address.
     error CrosschainMultiTokenInvalidAddress();
 
     /**
@@ -61,6 +62,7 @@ abstract contract BridgeMultiToken is Context, CrosschainLinked {
 
         (bytes2 chainType, bytes memory chainReference, bytes memory addr) = to.parseV1();
         require(InteroperableAddress.isValidAddressLength(chainType, addr), CrosschainMultiTokenInvalidAddress());
+        require(chainType != 0x0000 || bytes20(addr) != bytes20(0), CrosschainMultiTokenInvalidAddress());
 
         bytes32 sendId = _sendMessageToCounterpart(
             InteroperableAddress.formatV1(chainType, chainReference, hex""),

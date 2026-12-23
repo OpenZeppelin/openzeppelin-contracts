@@ -26,7 +26,8 @@ abstract contract BridgeFungible is Context, CrosschainLinked {
     /// @dev Emitted when a crosschain ERC-20 transfer is received.
     event CrosschainFungibleTransferReceived(bytes32 indexed receiveId, bytes from, address indexed to, uint256 amount);
 
-    /// @dev Revert reason when the address part of the interoperable address is empty or has an invalid length.
+    /// @dev Revert reason when the address part of the interoperable address is empty, has an invalid length, or is
+    /// the zero EVM address.
     error CrosschainFungibleInvalidAddress();
 
     /**
@@ -48,6 +49,7 @@ abstract contract BridgeFungible is Context, CrosschainLinked {
 
         (bytes2 chainType, bytes memory chainReference, bytes memory addr) = InteroperableAddress.parseV1(to);
         require(InteroperableAddress.isValidAddressLength(chainType, addr), CrosschainFungibleInvalidAddress());
+        require(chainType != 0x0000 || bytes20(addr) != bytes20(0), CrosschainFungibleInvalidAddress());
 
         bytes32 sendId = _sendMessageToCounterpart(
             InteroperableAddress.formatV1(chainType, chainReference, hex""),
