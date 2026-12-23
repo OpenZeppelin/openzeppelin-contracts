@@ -25,7 +25,6 @@ contract ERC3643Mock is ERC3643, Ownable {
     }
 }
 
-
 /// @dev Token that answers the {IERC3643} interface ID through ERC-165, to check the ID against the ERC.
 contract ERC3643ERC165Mock is ERC3643Mock, ERC165 {
     constructor(
