@@ -126,7 +126,8 @@ library RateLimiter {
      *
      * NOTE: While the bucket is not full, each successful consumption discards up to one unit or one second's worth of
      * refill, whichever is smaller: whole units are always credited, and the stored timepoint is rounded up to a whole
-     * second. It accrues per consumption, so it is negligible unless per-call quantities are small relative to `capacity`.
+     * second. The loss is therefore less than one unit per consumption, which only matters when consumptions are a few
+     * units each.
      */
     function tryConsume(RefillingBucket storage self, bytes32 key, uint256 quantity) internal returns (bool) {
         if (quantity == 0) {
