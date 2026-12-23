@@ -587,6 +587,42 @@ describe('ERC3643', function () {
       await expect(this.token.isFrozen(this.other)).to.eventually.be.true;
     });
 
+    describe('with a derived isFrozen that adds a global freeze', function () {
+      beforeEach(async function () {
+        this.token = await ethers.deployContract('ERC3643GlobalFreezeMock', [
+          name,
+          symbol,
+          this.registry,
+          this.compliance,
+          this.onchainID,
+          this.owner,
+        ]);
+        await this.token.connect(this.owner).mint(this.holder, initialSupply);
+        await this.token.setGlobalFreeze(true);
+      });
+
+      it('carries the wallet freeze over while the global freeze is active', async function () {
+        await this.token.connect(this.owner).setAddressFrozen(this.holder, true);
+
+        await expect(this.token.connect(this.owner).recoveryAddress(this.holder, this.other, this.holderIdentity))
+          .to.emit(this.token, 'AddressFrozen')
+          .withArgs(this.other, true, this.token);
+
+        await this.token.setGlobalFreeze(false);
+        await expect(this.token.isFrozen(this.other)).to.eventually.be.true;
+        await expect(this.token.isFrozen(this.holder)).to.eventually.be.false;
+      });
+
+      it('does not freeze the new wallet when only the global freeze is active', async function () {
+        await expect(
+          this.token.connect(this.owner).recoveryAddress(this.holder, this.other, this.holderIdentity),
+        ).to.not.emit(this.token, 'AddressFrozen');
+
+        await this.token.setGlobalFreeze(false);
+        await expect(this.token.isFrozen(this.other)).to.eventually.be.false;
+      });
+    });
+
     it('reverts when the new wallet is not verified', async function () {
       await this.registry.setVerified(this.holderIdentity, false);
       await expect(this.token.connect(this.owner).recoveryAddress(this.holder, this.other, this.holderIdentity))

@@ -41,6 +41,28 @@ contract ERC3643ERC165Mock is ERC3643Mock, ERC165 {
     }
 }
 
+/// @dev Token whose {isFrozen} also reports a global freeze set by the test, on top of the wallet freeze.
+contract ERC3643GlobalFreezeMock is ERC3643Mock {
+    bool private _globalFreeze;
+
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        address identityRegistry_,
+        address compliance_,
+        address onchainID_,
+        address owner_
+    ) ERC3643Mock(name_, symbol_, identityRegistry_, compliance_, onchainID_, owner_) {}
+
+    function setGlobalFreeze(bool globalFreeze) public {
+        _globalFreeze = globalFreeze;
+    }
+
+    function isFrozen(address account) public view override returns (bool) {
+        return super.isFrozen(account) || _globalFreeze;
+    }
+}
+
 /// @dev Identity registry where a wallet is verified when the identity it is registered with is verified.
 contract ERC3643IdentityRegistryMock {
     mapping(address user => IERC3643Identity) private _identities;
