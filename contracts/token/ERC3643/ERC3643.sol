@@ -181,6 +181,11 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
     }
 
     /// @inheritdoc IERC3643
+    function paused() public view virtual override(Pausable, IERC3643) returns (bool) {
+        return super.paused();
+    }
+
+    /// @inheritdoc IERC3643
     function isFrozen(address account) public view virtual returns (bool) {
         return _frozen[account];
     }

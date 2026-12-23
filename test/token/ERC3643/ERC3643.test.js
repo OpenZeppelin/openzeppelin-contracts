@@ -3,6 +3,7 @@ import { expect } from 'chai';
 import { PANIC_CODES } from '@nomicfoundation/hardhat-ethers-chai-matchers/panic';
 import * as random from '../../helpers/random';
 import { shouldBehaveLikeERC20 } from '../ERC20/ERC20.behavior';
+import { shouldSupportInterfaces } from '../../utils/introspection/SupportsInterface.behavior';
 
 const {
   ethers,
@@ -47,6 +48,13 @@ async function fixture() {
   };
 }
 
+async function erc165Fixture() {
+  const [owner] = await ethers.getSigners();
+  const registry = await ethers.deployContract('ERC3643IdentityRegistryMock');
+  const compliance = await ethers.deployContract('ERC3643ComplianceMock');
+  return ethers.deployContract('ERC3643ERC165Mock', [name, symbol, registry, compliance, random.address(), owner]);
+}
+
 describe('ERC3643', function () {
   beforeEach(async function () {
     Object.assign(this, await loadFixture(fixture));
@@ -63,6 +71,14 @@ describe('ERC3643', function () {
     });
 
     shouldBehaveLikeERC20(initialSupply);
+  });
+
+  describe('interface ID', function () {
+    beforeEach(async function () {
+      this.mock = await loadFixture(erc165Fixture);
+    });
+
+    shouldSupportInterfaces(['ERC3643']);
   });
 
   describe('construction', function () {
