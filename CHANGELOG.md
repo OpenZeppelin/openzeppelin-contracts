@@ -1,5 +1,15 @@
 # Changelog
 
+
+## 5.8.0-rc.1 (2026-12-23)
+
+- `CrosschainRemoteExecutor`: Add a `receive` function and ERC-721/ERC-1155 receiver hooks to accept native currency and safe token transfers. ([#6952](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6952))
+- `ERC165Checker`: Fix `supportsInterface`, `supportsERC165InterfaceUnchecked` and related functions returning `false` when `interfaceId` has dirty lower bits. ([#6952](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6952))
+- `MessageHashUtils`: Fix `toDomainSeparator` producing an incorrect hash when `verifyingContract` has dirty upper bits. ([#6952](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6952))
+- `Packing`: Fix the `extract_*` and `replace_*` functions returning incorrect results when `offset` has dirty upper bits. ([#6952](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6952))
+- `RLP`: Fix `encode(address)` producing a corrupted prefix when the input has dirty upper bits. ([#6952](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6952))
+- `TransientSlot`: `tstore` now cleans `address` and `bool` values before writing them. ([#6952](https://github.com/OpenZeppelin/openzeppelin-contracts/pull/6952))
+
 ## 5.8.0-rc.0 (2026-12-07)
 
 ### Breaking changes
