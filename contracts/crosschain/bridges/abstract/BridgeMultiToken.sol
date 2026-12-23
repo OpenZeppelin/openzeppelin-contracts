@@ -61,8 +61,7 @@ abstract contract BridgeMultiToken is Context, CrosschainLinked {
         _onSend(from, ids, values);
 
         (bytes2 chainType, bytes memory chainReference, bytes memory addr) = to.parseV1();
-        require(InteroperableAddress.isValidAddressLength(chainType, addr), CrosschainMultiTokenInvalidAddress());
-        require(chainType != 0x0000 || bytes20(addr) != bytes20(0), CrosschainMultiTokenInvalidAddress());
+        require(_isValidReceiver(chainType, chainReference, addr), CrosschainMultiTokenInvalidAddress());
 
         bytes32 sendId = _sendMessageToCounterpart(
             InteroperableAddress.formatV1(chainType, chainReference, hex""),

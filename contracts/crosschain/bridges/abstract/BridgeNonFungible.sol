@@ -43,8 +43,7 @@ abstract contract BridgeNonFungible is Context, CrosschainLinked {
         _onSend(from, tokenId);
 
         (bytes2 chainType, bytes memory chainReference, bytes memory addr) = InteroperableAddress.parseV1(to);
-        require(InteroperableAddress.isValidAddressLength(chainType, addr), CrosschainNonFungibleInvalidAddress());
-        require(chainType != 0x0000 || bytes20(addr) != bytes20(0), CrosschainNonFungibleInvalidAddress());
+        require(_isValidReceiver(chainType, chainReference, addr), CrosschainNonFungibleInvalidAddress());
 
         bytes32 sendId = _sendMessageToCounterpart(
             InteroperableAddress.formatV1(chainType, chainReference, hex""),
