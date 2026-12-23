@@ -187,7 +187,7 @@ abstract contract AccountERC7579 is Account, IERC1271, IERC7579Execution, IERC75
      * obtained with {_extractSignatureValidator} (by default, the module is the first 20 bytes of the signature) and
      * the module's return value is forwarded as-is.
      * Returns `0xffffffff` if the signature is too short to extract a module, if that module is not installed as
-     * a validator, or if the call to it reverts.
+     * a validator, or if the call to it reverts or returns a malformed response.
      *
      * NOTE: Only installed validator modules are used. Unlike {_validateUserOp}, this function does not fall back to
      * {_rawSignatureValidation}, so a derived contract that overrides {_rawSignatureValidation} to enable a signer
@@ -202,12 +202,12 @@ abstract contract AccountERC7579 is Account, IERC1271, IERC7579Execution, IERC75
             (address module, bytes calldata innerSignature) = _extractSignatureValidator(signature);
             // if module is not installed, skip
             if (isModuleInstalled(MODULE_TYPE_VALIDATOR, module, Calldata.emptyBytes())) {
-                // try validation, skip any revert
-                try IERC7579Validator(module).isValidSignatureWithSender(msg.sender, hash, innerSignature) returns (
-                    bytes4 magic
-                ) {
-                    return magic;
-                } catch {}
+                // try validation, skip any revert or malformed response
+                (bool success, bytes32 magic, ) = LowLevelCall.staticcallReturn64Bytes(
+                    module,
+                    abi.encodeCall(IERC7579Validator.isValidSignatureWithSender, (msg.sender, hash, innerSignature))
+                );
+                if (success && LowLevelCall.returnDataSize() > 0x1f && magic == bytes4(magic)) return bytes4(magic);
             }
         }
         return bytes4(0xffffffff);
