@@ -17,6 +17,10 @@ import {Math} from "../utils/math/Math.sol";
  * The library includes functions to deploy a proxy using either `create` (traditional deployment) or `create2`
  * (salted deterministic deployment). It also includes functions to predict the addresses of clones deployed using the
  * deterministic method.
+ *
+ * NOTE: {predictDeterministicAddress} and {predictDeterministicAddressWithImmutableArgs} follow the EVM rules for
+ * `CREATE2` address derivation. Some exotic chains derive contract addresses differently. On those chains, the
+ * predicted address cannot be relied upon. Verify it on the target chain before depending on it.
  */
 library Clones {
     error CloneArgumentsTooLong();
