@@ -6,6 +6,7 @@ pragma solidity ^0.8.31;
 import {AuthorityUtils} from "../../access/manager/AuthorityUtils.sol";
 import {IAccessManager} from "../../access/manager/IAccessManager.sol";
 import {Address} from "../../utils/Address.sol";
+import {Bytes} from "../../utils/Bytes.sol";
 import {Math} from "../../utils/math/Math.sol";
 import {SafeCast} from "../../utils/math/SafeCast.sol";
 import {Time} from "../../utils/types/Time.sol";
@@ -35,6 +36,12 @@ import {IGovernor, Governor} from "../Governor.sol";
  * mitigate this attack vector, the governor is able to ignore the restrictions claimed by the `AccessManager` using
  * {setAccessManagerIgnored}. While permanent denial of service is mitigated, temporary DoS may still be technically
  * possible. All of the governor's own functions (e.g., {setBaseDelaySeconds}) ignore the `AccessManager` by default.
+ *
+ * Calls to the `AccessManager` itself are planned according to the restrictions {AccessManager} applies to its admin
+ * functions, which depend on the call arguments (e.g., the admin delay of the target passed to
+ * {AccessManager-setTargetClosed}). Proposing such a call reverts if that argument cannot be decoded, since the manager
+ * would reject the call. A manager that customizes these restrictions may produce execution plans that fail to queue or
+ * execute.
  *
  * NOTE: `AccessManager` does not support scheduling more than one operation with the same target and calldata at
  * the same time. See {AccessManager-schedule} for a workaround.
@@ -194,12 +201,9 @@ abstract contract GovernorTimelockAccess is Governor {
             }
             address target = targets[i];
             bytes4 selector = bytes4(calldatas[i]);
-            (bool immediate, uint32 delay) = AuthorityUtils.canCallWithDelay(
-                address(_manager),
-                address(this),
-                target,
-                selector
-            );
+            (bool immediate, uint32 delay) = target == address(_manager)
+                ? _canCallManager(calldatas[i])
+                : AuthorityUtils.canCallWithDelay(address(_manager), address(this), target, selector);
             if ((immediate || delay > 0) && !isAccessManagerIgnored(target, selector)) {
                 _setManagerData(plan, i, !immediate, 0);
                 // downcast is safe because both arguments are uint32
@@ -331,6 +335,61 @@ abstract contract GovernorTimelockAccess is Governor {
     function _setManagerData(ExecutionPlan storage plan, uint256 index, bool withDelay, uint32 nonce) private {
         (uint256 bucket, uint256 subindex) = _getManagerDataIndices(index);
         plan.managerData[bucket][subindex] = withDelay ? nonce + 2 : 1;
+    }
+
+    /**
+     * @dev Version of {AccessManager-canCall} for calls from this governor to the manager itself, given the full call
+     * data.
+     *
+     * {AccessManager-canCall} does not report the restrictions of the manager's admin functions, some of which depend
+     * on the call arguments. This mirrors the checks {AccessManager-execute} and {AccessManager-schedule} apply to them:
+     *
+     * - {AccessManager-labelRole}, {AccessManager-setRoleAdmin}, {AccessManager-setRoleGuardian},
+     *   {AccessManager-setGrantDelay} and {AccessManager-setTargetAdminDelay} require `ADMIN_ROLE`.
+     * - {AccessManager-updateAuthority}, {AccessManager-setTargetClosed} and {AccessManager-setTargetFunctionRole}
+     *   require `ADMIN_ROLE` and apply the admin delay of the target given as first argument.
+     * - {AccessManager-grantRole} and {AccessManager-revokeRole} require the admin of the role given as first argument.
+     *
+     * These ignore whether the manager is closed. Like the manager, this reverts if the target or role in the first
+     * argument cannot be decoded. Other functions of the manager are reported by {AccessManager-canCall}.
+     */
+    function _canCallManager(bytes memory data) private view returns (bool immediate, uint32 delay) {
+        bytes4 selector = bytes4(data);
+        uint64 roleId;
+        uint32 operationDelay;
+
+        if (
+            selector == IAccessManager.labelRole.selector ||
+            selector == IAccessManager.setRoleAdmin.selector ||
+            selector == IAccessManager.setRoleGuardian.selector ||
+            selector == IAccessManager.setGrantDelay.selector ||
+            selector == IAccessManager.setTargetAdminDelay.selector
+        ) {
+            // Restricted to ADMIN_ROLE with no delay beside the governor's execution delay
+            (roleId, operationDelay) = (type(uint64).min, 0); // AccessManager.ADMIN_ROLE
+        } else if (
+            selector == IAccessManager.updateAuthority.selector ||
+            selector == IAccessManager.setTargetClosed.selector ||
+            selector == IAccessManager.setTargetFunctionRole.selector
+        ) {
+            // Restricted to ADMIN_ROLE with the admin delay of the target in the first argument
+            address target = abi.decode(Bytes.slice(data, 0x04, 0x24), (address));
+            (roleId, operationDelay) = (type(uint64).min, _manager.getTargetAdminDelay(target));
+        } else if (selector == IAccessManager.grantRole.selector || selector == IAccessManager.revokeRole.selector) {
+            // Restricted to the admin of the role in the first argument
+            uint64 role = abi.decode(Bytes.slice(data, 0x04, 0x24), (uint64));
+            (roleId, operationDelay) = (_manager.getRoleAdmin(role), 0);
+        } else {
+            // Not admin restricted: restricted by selector, as reported by canCall
+            return AuthorityUtils.canCallWithDelay(address(_manager), address(this), address(_manager), selector);
+        }
+
+        (bool isMember, uint32 executionDelay) = _manager.hasRole(roleId, address(this));
+        if (!isMember) return (false, 0);
+
+        // downcast is safe because both arguments are uint32
+        delay = uint32(Math.max(operationDelay, executionDelay));
+        return (delay == 0, delay);
     }
 
     /**
