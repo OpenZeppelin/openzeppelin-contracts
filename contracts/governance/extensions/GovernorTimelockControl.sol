@@ -39,6 +39,12 @@ abstract contract GovernorTimelockControl is Governor {
 
     /**
      * @dev Overridden version of the {Governor-state} function that considers the status reported by the timelock.
+     *
+     * NOTE: This refines the `Queued` state using the timelock operation status, and only takes effect once
+     * {Governor-state} has resolved the proposal to `Queued`. Any extension that can move a proposal to `Queued`
+     * before the deadline (such as {GovernorSuperQuorum}) must be listed before {GovernorTimelockControl} in the
+     * inheritance order, so this refinement applies to it. Otherwise an operation canceled or executed directly on
+     * the timelock continues to report `Queued` until the deadline.
      */
     function state(uint256 proposalId) public view virtual override returns (ProposalState) {
         ProposalState currentState = super.state(proposalId);

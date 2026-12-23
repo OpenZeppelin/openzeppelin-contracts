@@ -12,8 +12,8 @@ import {GovernorTimelockControl} from "../../governance/extensions/GovernorTimel
 abstract contract GovernorSuperQuorumMock is
     GovernorSettings,
     GovernorVotes,
-    GovernorTimelockControl,
     GovernorSuperQuorum,
+    GovernorTimelockControl,
     GovernorCountingSimple
 {
     uint256 private _quorum;

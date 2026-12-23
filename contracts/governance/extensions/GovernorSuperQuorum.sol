@@ -42,6 +42,10 @@ abstract contract GovernorSuperQuorum is Governor {
      * This means that with a low super quorum it is also possible that a vote can succeed prematurely before enough
      * AGAINST voters have a chance to vote. Hence, it is recommended to set a high enough super quorum to avoid these
      * types of scenarios.
+     *
+     * NOTE: A proposal can move to `Succeeded` or `Queued` before its deadline. Any extension that refines the
+     * `Queued` state (such as {GovernorTimelockControl}) must be listed after {GovernorSuperQuorum} in the inheritance
+     * order, so its refinement applies. See {GovernorTimelockControl-state}.
      */
     function state(uint256 proposalId) public view virtual override returns (ProposalState) {
         ProposalState currentState = super.state(proposalId);
