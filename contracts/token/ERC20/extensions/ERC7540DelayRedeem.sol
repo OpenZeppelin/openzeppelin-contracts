@@ -115,12 +115,12 @@ abstract contract ERC7540DelayRedeem is ERC7540, IERC6372 {
 
     /**
      * @dev Consumes the shares worth `assets` at the current rate (rounded up) from claimable redeems and returns them.
-     * If `assets` is all the claimable redeems are worth, consumes all of them instead.
+     * If `assets` is non-zero and all the claimable redeems are worth, consumes all of them instead.
      */
     function _consumeClaimableWithdraw(uint256 assets, address controller) internal virtual override returns (uint256) {
         uint256 claimable = _readyRedeemAt(controller, clock());
         uint256 shares =
-            assets == _convertToAssets(claimable, Math.Rounding.Floor)
+            assets > 0 && assets == _convertToAssets(claimable, Math.Rounding.Floor)
                 ? claimable
                 : _convertToShares(assets, Math.Rounding.Ceil);
         _claimedRedeems[controller] += shares;

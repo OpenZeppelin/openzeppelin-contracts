@@ -130,12 +130,12 @@ abstract contract ERC7540DelayDeposit is ERC7540, IERC6372 {
 
     /**
      * @dev Consumes the assets worth `shares` at the current rate (rounded up) from claimable deposits and returns them.
-     * If `shares` is all the claimable deposits are worth, consumes all of them instead.
+     * If `shares` is non-zero and all the claimable deposits are worth, consumes all of them instead.
      */
     function _consumeClaimableMint(uint256 shares, address controller) internal virtual override returns (uint256) {
         uint256 claimable = _readyDepositAt(controller, clock());
         uint256 assets =
-            shares == _convertToShares(claimable, Math.Rounding.Floor)
+            shares > 0 && shares == _convertToShares(claimable, Math.Rounding.Floor)
                 ? claimable
                 : _convertToAssets(shares, Math.Rounding.Ceil);
         _claimedDeposits[controller] += assets;
