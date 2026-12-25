@@ -39,3 +39,19 @@ abstract contract ERC7540EpochMock is ERC7540EpochDeposit, ERC7540EpochRedeem {
         return _tmpShareHolder;
     }
 }
+
+abstract contract ERC7540ManualEpochMock is ERC7540EpochMock {
+    uint256 private _epoch = 1;
+
+    function bumpEpoch() public {
+        ++_epoch;
+    }
+
+    function currentDepositEpoch() public view virtual override returns (uint256) {
+        return _epoch;
+    }
+
+    function currentRedeemEpoch() public view virtual override returns (uint256) {
+        return _epoch;
+    }
+}

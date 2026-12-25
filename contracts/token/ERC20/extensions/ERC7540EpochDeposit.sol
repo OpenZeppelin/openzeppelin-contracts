@@ -71,6 +71,9 @@ abstract contract ERC7540EpochDeposit is ERC7540 {
     /// @dev Attempted to fulfill a deposit epoch that has already been fulfilled.
     error ERC7540EpochDepositAlreadyFulfilled(uint256 epochId);
 
+    /// @dev The current epoch is no longer `epochId` after transferring the assets of a deposit request.
+    error ERC7540EpochDepositEpochChanged(uint256 epochId);
+
     /// @dev Attempted to enqueue an epoch for `controller` past {_depositRequestQueueLimit}.
     error ERC7540EpochDepositQueueLimitExceeded(address controller);
 
@@ -212,6 +215,7 @@ abstract contract ERC7540EpochDeposit is ERC7540 {
      * strict subset of ERC-7540 request auth (added on top of the base's `owner` check) to
      * prevent third-party queue spam.
      * * The controller's epoch queue must not exceed {_depositRequestQueueLimit}.
+     * * `requestId` must be the current epoch once the assets are transferred (see {currentDepositEpoch}).
      */
     function _requestDeposit(
         uint256 assets,
@@ -224,6 +228,10 @@ abstract contract ERC7540EpochDeposit is ERC7540 {
         // Transfer the assets first (see {ERC7540-_requestDeposit}), so that a reentrancy through the asset
         // observes neither the assets nor the epoch's updated accounting.
         super._requestDeposit(assets, controller, owner, requestId);
+
+        // A reentrancy through the asset may have advanced the epoch. Recording the request under a past epoch
+        // could enqueue it twice, or dilute an epoch that is already fulfilled.
+        require(requestId == currentDepositEpoch(), ERC7540EpochDepositEpochChanged(requestId));
 
         if (assets > 0) {
             EpochDeposit storage epoch = _epochs[requestId];
