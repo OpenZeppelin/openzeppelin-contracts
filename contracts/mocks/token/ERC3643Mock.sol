@@ -63,6 +63,28 @@ contract ERC3643GlobalFreezeMock is ERC3643Mock {
     }
 }
 
+/// @dev Token whose {getFrozenTokens} also reports a hold set by the test, on top of the stored frozen amount.
+contract ERC3643HoldMock is ERC3643Mock {
+    mapping(address account => uint256) private _holds;
+
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        address identityRegistry_,
+        address compliance_,
+        address onchainID_,
+        address owner_
+    ) ERC3643Mock(name_, symbol_, identityRegistry_, compliance_, onchainID_, owner_) {}
+
+    function setHold(address account, uint256 value) public {
+        _holds[account] = value;
+    }
+
+    function getFrozenTokens(address account) public view override returns (uint256) {
+        return super.getFrozenTokens(account) + _holds[account];
+    }
+}
+
 /// @dev Identity registry where a wallet is verified when the identity it is registered with is verified.
 contract ERC3643IdentityRegistryMock {
     mapping(address user => IERC3643Identity) private _identities;
