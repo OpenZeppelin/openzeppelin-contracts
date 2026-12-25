@@ -539,6 +539,41 @@ describe('GovernorTimelockAccess', function () {
           .withArgs(original.currentProposal.id, 1, 2);
       });
 
+      it('reverts when an operation planned as immediate consumes the schedule of another proposal', async function () {
+        const roleId = 1n;
+
+        await this.manager.connect(this.admin).setTargetFunctionRole(this.receiver, [this.restricted.selector], roleId);
+        await this.manager.connect(this.admin).grantRole(roleId, this.mock, 0n);
+
+        // Proposal planned without delay
+        const immediate = new GovernorHelper(connection, this.mock, mode);
+        await immediate.setProposal([this.restricted.operation], 'immediate');
+        await immediate.propose();
+        await immediate.waitForSnapshot();
+        await immediate.connect(this.voter1).vote({ support: VoteType.For });
+        await immediate.waitForDeadline();
+
+        // The manager now enforces a delay on the operation
+        await this.manager.connect(this.admin).grantRole(roleId, this.mock, time.duration.hours(1n));
+
+        // Another proposal schedules the same operation in the manager
+        const delayed = new GovernorHelper(connection, this.mock, mode);
+        await delayed.setProposal([this.restricted.operation], 'delayed');
+        await delayed.propose();
+        await delayed.waitForSnapshot();
+        await delayed.connect(this.voter1).vote({ support: VoteType.For });
+        await delayed.waitForDeadline();
+        await delayed.queue();
+        await delayed.waitForEta();
+
+        // The immediate proposal must not consume the other proposal's schedule
+        await expect(immediate.execute())
+          .to.be.revertedWithCustomError(this.mock, 'GovernorMismatchedNonce')
+          .withArgs(immediate.currentProposal.id, 0, 1);
+
+        await expect(delayed.execute()).to.emit(this.mock, 'ProposalExecuted').withArgs(delayed.currentProposal.id);
+      });
+
       it('single operation with access manager delay', async function () {
         const delay = 1000n;
         const roleId = 1n;
