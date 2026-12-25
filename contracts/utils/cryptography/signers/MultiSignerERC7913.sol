@@ -4,6 +4,7 @@
 pragma solidity ^0.8.31;
 
 import {Calldata} from "../../Calldata.sol";
+import {Math} from "../../math/Math.sol";
 import {EnumerableSet} from "../../structs/EnumerableSet.sol";
 import {SignatureChecker} from "../SignatureChecker.sol";
 import {AbstractSigner} from "./AbstractSigner.sol";
@@ -221,6 +222,9 @@ abstract contract MultiSignerERC7913 is AbstractSigner {
      * Requirements:
      *
      * * The `signature` must be encoded as `abi.encode(signers, signatures)`.
+     *
+     * NOTE: No signature is valid while no signers are set (e.g. an EIP-7702 delegate that was not set up yet),
+     * so an uninitialized multisig is locked.
      */
     function _rawSignatureValidation(
         bytes32 hash,
@@ -260,9 +264,11 @@ abstract contract MultiSignerERC7913 is AbstractSigner {
     /**
      * @dev Validates that the number of signers meets the {threshold} requirement.
      * Assumes the signers were already validated. See {_validateSignatures} for more details.
+     *
+     * At least one signer is always required, even if the {threshold} is 0 (i.e. never initialized).
      */
     function _validateThreshold(bytes[] calldata validatingSigners) internal view virtual returns (bool) {
-        return validatingSigners.length >= threshold();
+        return validatingSigners.length >= Math.max(threshold(), 1);
     }
 
     /**

@@ -3,6 +3,7 @@
 
 pragma solidity ^0.8.31;
 
+import {Math} from "../../math/Math.sol";
 import {SafeCast} from "../../math/SafeCast.sol";
 import {MultiSignerERC7913} from "./MultiSignerERC7913.sol";
 
@@ -189,6 +190,7 @@ abstract contract MultiSignerERC7913Weighted is MultiSignerERC7913 {
 
     /**
      * @dev Validates that the total weight of signers meets the threshold requirement.
+     * A total weight of at least 1 is always required, even if the {threshold} is 0 (i.e. never initialized).
      *
      * NOTE: This function intentionally does not call `super._validateThreshold` because the base implementation
      * assumes each signer has a weight of 1, which is a subset of this weighted implementation. Consider that multiple
@@ -202,7 +204,7 @@ abstract contract MultiSignerERC7913Weighted is MultiSignerERC7913 {
                 // Overflow impossible: weight values are bounded by uint64 and economic constraints
                 weight += signerWeight(signers[i]);
             }
-            return weight >= threshold();
+            return weight >= Math.max(threshold(), 1);
         }
     }
 }
