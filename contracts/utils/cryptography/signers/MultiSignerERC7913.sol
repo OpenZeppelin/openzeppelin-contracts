@@ -316,14 +316,61 @@ abstract contract MultiSignerERC7913 is AbstractSigner {
                 0x20 * signaturesLength > bufferLength - signaturesDataOffset
             ) return (false, Calldata.emptyBytesArray(), Calldata.emptyBytesArray());
 
+            uint256 signatureOffset;
+            assembly ("memory-safe") {
+                signatureOffset := signature.offset
+            }
+            uint256 upperBound = signatureOffset + bufferLength;
+            uint256 signersPtr = signatureOffset + signersDataOffset;
+            uint256 signaturesPtr = signatureOffset + signaturesDataOffset;
+
+            // Check #5: Every inner `bytes` element's offset, length word, and data must fit within `signature`.
+            if (
+                !_isValidBytesArrayCalldata(signersPtr, signersLength, upperBound) ||
+                !_isValidBytesArrayCalldata(signaturesPtr, signaturesLength, upperBound)
+            ) return (false, Calldata.emptyBytesArray(), Calldata.emptyBytesArray());
+
             // Assembly cast
             assembly ("memory-safe") {
                 success := 1 // true
-                signers.offset := add(signature.offset, signersDataOffset)
+                signers.offset := signersPtr
                 signers.length := signersLength
-                signatures.offset := add(signature.offset, signaturesDataOffset)
+                signatures.offset := signaturesPtr
                 signatures.length := signaturesLength
             }
+        }
+    }
+
+    /**
+     * @dev Validates that every `bytes` element in a calldata `bytes[]` array (whose element offsets start at
+     * `arrayOffset` and has `arrayLength` elements) has its offset, length word, and payload within `upperBound`.
+     */
+    function _isValidBytesArrayCalldata(
+        uint256 arrayOffset,
+        uint256 arrayLength,
+        uint256 upperBound
+    ) private pure returns (bool) {
+        unchecked {
+            // `bufferLength >= 0x40` guarantees `upperBound - 0x20` cannot underflow.
+            uint256 itemLengthUpperBound = upperBound - 0x20;
+            for (uint256 i = 0; i < arrayLength; ++i) {
+                uint256 itemOffset;
+                uint256 itemPtr;
+                uint256 itemDataPtr;
+                uint256 itemLength;
+                assembly ("memory-safe") {
+                    itemOffset := calldataload(add(arrayOffset, shl(5, i)))
+                    itemPtr := add(arrayOffset, itemOffset)
+                    itemDataPtr := add(itemPtr, 0x20)
+                    itemLength := calldataload(itemPtr)
+                }
+                if (
+                    itemOffset > type(uint64).max ||
+                    itemPtr > itemLengthUpperBound ||
+                    itemLength > upperBound - itemDataPtr
+                ) return false;
+            }
+            return true;
         }
     }
 }
