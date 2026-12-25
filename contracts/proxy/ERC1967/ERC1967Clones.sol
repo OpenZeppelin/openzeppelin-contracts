@@ -24,6 +24,10 @@ import {ERC1967Utils} from "./ERC1967Utils.sol";
  * succeed silently and return empty data, which an uninitialized clone cannot distinguish from a
  * legitimate response. Factories using this library are expected to invoke the initializer on the
  * returned address in the same transaction as the deployment.
+ *
+ * NOTE: {predictDeterministicAddress} follows the EVM rules for `CREATE2` address derivation. Some
+ * exotic chains derive contract addresses differently. On those chains, the predicted address cannot
+ * be relied upon. Verify it on the target chain before depending on it.
  */
 library ERC1967Clones {
     /**
