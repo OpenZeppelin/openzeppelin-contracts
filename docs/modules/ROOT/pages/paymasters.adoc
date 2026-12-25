@@ -365,14 +365,15 @@ A common use case is for guarantors to pay for operations of users claiming aird
 * If the user fails to repay, the guarantor absorbs the cost
 ====
 
-To implement guarantor functionality, your paymaster needs to extend the PaymasterERC20Guarantor class and implement the `_fetchGuarantor` function:
+To implement guarantor functionality, your paymaster needs to extend the PaymasterERC20Guarantor class and override the `_fetchPrefunder` function:
 
 [source,solidity]
 ----
-function _fetchGuarantor(
+function _fetchPrefunder(
     PackedUserOperation calldata userOp
-) internal view override returns (address guarantor) {
+) internal view override returns (address) {
     // Implement logic to fetch and validate the guarantor from userOp
+    // If there is no valid guarantor, return super._fetchPrefunder(userOp)
 }
 ----
 
@@ -397,17 +398,17 @@ contract PaymasterUSDCGuaranteed is EIP712, PaymasterERC20Guarantor, Ownable {
     
     // Other functions from PaymasterUSDCChainlink...
     
-    function _fetchGuarantor(
+    function _fetchPrefunder(
         PackedUserOperation calldata userOp
-    ) internal view override returns (address guarantor) {
+    ) internal view override returns (address) {
         bytes calldata paymasterData = userOp.paymasterData();
 
         // If no guarantor specified, return early
         if (paymasterData.length < 20) {
-            return address(0);
+            return super._fetchPrefunder(userOp);
         }
 
-        guarantor = address(bytes20(paymasterData));
+        address guarantor = address(bytes20(paymasterData));
         bytes calldata guarantorSignature = paymasterData[20:];
 
         // Validate the guarantor's signature
@@ -418,7 +419,7 @@ contract PaymasterUSDCGuaranteed is EIP712, PaymasterERC20Guarantor, Ownable {
             guarantor,
             hash,
             guarantorSignature
-        ) ? guarantor : address(0);
+        ) ? guarantor : super._fetchPrefunder(userOp);
     }
     
     function _getGuaranteedOperationStructHash(
