@@ -2,6 +2,7 @@ import { network } from 'hardhat';
 import { expect } from 'chai';
 import { MAX_UINT48 } from '../../helpers/constants';
 import { selector } from '../../helpers/methods';
+import { upgradeableSlot } from '../../helpers/storage';
 
 import {
   buildBaseRoles,
@@ -35,7 +36,7 @@ const connection = await network.create();
 const {
   ethers,
   helpers: { impersonate, time },
-  networkHelpers: { loadFixture },
+  networkHelpers: { loadFixture, setStorageAt },
 } = connection;
 
 async function fixture() {
@@ -2271,6 +2272,18 @@ describe('AccessManager', function () {
         .withArgs(newAuthority);
     });
 
+    it('cannot execute a setAuthority call on the manager when a target admin delay is set', async function () {
+      const admin = this.roles.ADMIN.members[0];
+      const calldata = this.target.interface.encodeFunctionData('setAuthority', [this.target.target]);
+
+      await this.manager.$_setTargetAdminDelay(this.manager, 10n);
+      await time.increaseBy.timestamp(MINSETBACK, true);
+
+      await expect(this.manager.connect(admin).execute(this.manager, calldata))
+        .to.be.revertedWithCustomError(this.manager, 'AccessManagerNotScheduled')
+        .withArgs(await this.manager.hashOperation(admin, this.manager, calldata));
+    });
+
     it('cannot execute a setAuthority call when a target admin delay is set', async function () {
       const newAuthority = await ethers.deployContract('$AccessManager', [this.admin]);
 
@@ -2492,6 +2505,85 @@ describe('AccessManager', function () {
         .to.emit(this.manager, 'OperationCanceled')
         .withArgs(operationId, 1n);
       expect(await this.manager.getSchedule(operationId)).to.equal('0');
+    });
+
+    describe('setAuthority with a legacy function role', function () {
+      // Separate fixture for setStorageAt (a bare write after loadFixture desyncs under the full suite).
+      async function legacyRoleFixture() {
+        const env = await fixture();
+        const { selector } = env.target.interface.getFunction('setAuthority');
+
+        // `_targets` is the first storage variable of `AccessManager` and `allowedRoles` is the first field of `TargetConfig`
+        const coder = ethers.AbiCoder.defaultAbiCoder();
+        const targetsSlot = await upgradeableSlot('AccessManager', 0n);
+        const targetSlot = ethers.keccak256(coder.encode(['address', 'uint256'], [env.target.target, targetsSlot]));
+        const roleSlot = ethers.keccak256(coder.encode(['bytes4', 'bytes32'], [selector, targetSlot]));
+        await setStorageAt(env.manager.target, roleSlot, env.roles.SOME.id);
+
+        return env;
+      }
+
+      beforeEach('assign a role to setAuthority in storage and schedule an authority update', async function () {
+        Object.assign(this, connection, await loadFixture(legacyRoleFixture));
+
+        const { selector } = this.target.interface.getFunction('setAuthority');
+        await expect(this.manager.getTargetFunctionRole(this.target, selector)).to.eventually.equal(this.roles.SOME.id);
+
+        await this.manager.$_setTargetAdminDelay(this.target, 10n);
+        await time.increaseBy.timestamp(MINSETBACK, true);
+
+        this.admin = this.roles.ADMIN.members[0];
+        this.newAuthority = await ethers.deployContract('$AccessManager', [this.admin]);
+        this.calldata = this.target.interface.encodeFunctionData('setAuthority', [this.newAuthority.target]);
+        await this.manager.connect(this.admin).schedule(this.target, this.calldata, 0n);
+        this.operationId = await this.manager.hashOperation(this.admin, this.target, this.calldata);
+      });
+
+      it('the guardian of the legacy role cannot cancel', async function () {
+        const guardian = this.roles.SOME_GUARDIAN.members[0];
+        await expect(this.manager.connect(guardian).cancel(this.admin, this.target, this.calldata))
+          .to.be.revertedWithCustomError(this.manager, 'AccessManagerUnauthorizedCancel')
+          .withArgs(guardian, this.admin, this.target, this.target.interface.getFunction('setAuthority').selector);
+      });
+
+      it('an admin can cancel', async function () {
+        await expect(this.manager.connect(this.admin).cancel(this.admin, this.target, this.calldata))
+          .to.emit(this.manager, 'OperationCanceled')
+          .withArgs(this.operationId, 1n);
+      });
+    });
+
+    it('the guardian of a role assigned to an admin function of the manager cannot cancel', async function () {
+      const admin = this.roles.ADMIN.members[0];
+      const guardian = this.roles.SOME_GUARDIAN.members[0];
+      const { selector } = this.manager.interface.getFunction('updateAuthority');
+      const calldata = this.manager.interface.encodeFunctionData('updateAuthority', [
+        this.target.target,
+        this.other.address,
+      ]);
+
+      await this.manager.$_setTargetFunctionRole(this.manager, selector, this.roles.SOME.id);
+      await this.manager.$_setTargetAdminDelay(this.target, 10n);
+      await time.increaseBy.timestamp(MINSETBACK, true);
+      await this.manager.connect(admin).schedule(this.manager, calldata, 0n);
+
+      await expect(this.manager.connect(guardian).cancel(admin, this.manager, calldata))
+        .to.be.revertedWithCustomError(this.manager, 'AccessManagerUnauthorizedCancel')
+        .withArgs(guardian, admin, this.manager, selector);
+    });
+
+    it('the guardian of a role assigned to a restricted function of the manager can cancel', async function () {
+      const member = this.roles.SOME.members[0];
+      const guardian = this.roles.SOME_GUARDIAN.members[0];
+      const { selector } = this.manager.interface.getFunction('fnRestricted');
+
+      await this.manager.$_setTargetFunctionRole(this.manager, selector, this.roles.SOME.id);
+      await this.manager.$_grantRole(this.roles.SOME.id, member, 0, 1); // nonzero execution delay
+      await this.manager.connect(member).schedule(this.manager, selector, 0n);
+
+      await expect(this.manager.connect(guardian).cancel(member, this.manager, selector))
+        .to.emit(this.manager, 'OperationCanceled')
+        .withArgs(await this.manager.hashOperation(member, this.manager, selector), 1n);
     });
   });
 

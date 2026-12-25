@@ -642,6 +642,11 @@ contract AccessManager is Context, Multicall, IAccessManager {
             return (true, ADMIN_ROLE, delay);
         }
 
+        // Calling setAuthority on this contract is subject to the same restrictions as updateAuthority
+        if (selector == IAccessManaged.setAuthority.selector) {
+            return (true, ADMIN_ROLE, getTargetAdminDelay(address(this)));
+        }
+
         // Restricted to that role's admin with no delay beside any execution delay the caller may have.
         if (selector == this.grantRole.selector || selector == this.revokeRole.selector) {
             // First argument is a roleId.
@@ -715,24 +720,20 @@ contract AccessManager is Context, Multicall, IAccessManager {
             return true;
         }
 
-        // admins can cancel any operation, and guardians of the target function's role can cancel it
-        (bool isAdmin, ) = hasRole(ADMIN_ROLE, msgsender);
-        (bool isGuardian, ) = hasRole(getRoleGuardian(getTargetFunctionRole(target, _checkSelector(data))), msgsender);
-        if (isAdmin || isGuardian) {
-            return true;
-        }
-
-        // if the target is this AccessManager and the call matches an admin-restricted function, allow guardians
-        // of the admin role returned by _getAdminRestrictions to cancel. ADMIN_ROLE was already checked above.
+        // Identify the role that authorizes the operation, consistently with {canCall} and {_canCallSelf}.
+        uint64 roleId;
         if (target == address(this)) {
-            (bool adminRestricted, uint64 roleId, ) = _getAdminRestrictions(data);
-            if (adminRestricted && roleId != ADMIN_ROLE) {
-                (bool isRoleGuardian, ) = hasRole(getRoleGuardian(roleId), msgsender);
-                return isRoleGuardian;
-            }
+            (, roleId, ) = _getAdminRestrictions(data);
+        } else {
+            bytes4 selector = _checkSelector(data);
+            roleId =
+                selector == IAccessManaged.setAuthority.selector ? ADMIN_ROLE : getTargetFunctionRole(target, selector);
         }
 
-        return false;
+        // admins can cancel any operation, and guardians of the role that authorizes the operation can cancel it
+        (bool isAdmin, ) = hasRole(ADMIN_ROLE, msgsender);
+        (bool isGuardian, ) = hasRole(getRoleGuardian(roleId), msgsender);
+        return isAdmin || isGuardian;
     }
 
     /**
