@@ -1,15 +1,16 @@
 import { network } from 'hardhat';
 import { expect } from 'chai';
 import { ProposalState, VoteType } from '../../helpers/enums';
-import { GovernorHelper } from '../../helpers/governance';
+import { GovernorHelper, timelockSalt } from '../../helpers/governance';
+import { product } from '../../helpers/iterate';
 
 const connection = await network.create();
 const {
   ethers,
-  helpers: { time },
   networkHelpers: { loadFixture },
 } = connection;
 
+const MOCKS = ['$GovernorSuperQuorumMock', '$GovernorSuperQuorumReversedMock'];
 const TOKENS = [
   { Token: '$ERC20Votes', mode: 'blockNumber' },
   { Token: '$ERC20VotesTimestampMock', mode: 'timestamp' },
@@ -30,17 +31,17 @@ const votingPeriod = 16n;
 const quorum = 10n;
 const superQuorum = 40n;
 const value = ethers.parseEther('1');
-const delay = time.duration.hours(1n);
+const delay = 4n; // shorter than the voting period
 
 describe('GovernorSuperQuorum', function () {
-  for (const { Token, mode } of TOKENS) {
+  for (const [Mock, { Token, mode }] of product(MOCKS, TOKENS)) {
     const fixture = async () => {
       const [proposer, voter1, voter2, voter3, voter4, voter5] = await ethers.getSigners();
       const receiver = await ethers.deployContract('CallReceiverMock');
 
       const timelock = await ethers.deployContract('TimelockController', [delay, [], [], proposer]);
       const token = await ethers.deployContract(Token, [tokenName, tokenSymbol, tokenName, version]);
-      const mock = await ethers.deployContract('$GovernorSuperQuorumMock', [
+      const mock = await ethers.deployContract(Mock, [
         name,
         votingDelay, // initialVotingDelay
         votingPeriod, // initialVotingPeriod
@@ -70,7 +71,7 @@ describe('GovernorSuperQuorum', function () {
       return { proposer, voter1, voter2, voter3, voter4, voter5, receiver, token, mock, timelock, helper };
     };
 
-    describe(`using ${Token}`, function () {
+    describe(`${Mock} using ${Token} with a ${delay}s timelock delay`, function () {
       beforeEach(async function () {
         Object.assign(this, connection, await loadFixture(fixture));
 
@@ -166,6 +167,35 @@ describe('GovernorSuperQuorum', function () {
 
         // Should be queued since we reached super quorum and eta is set
         await expect(this.mock.state(this.proposal.id)).to.eventually.equal(ProposalState.Queued);
+      });
+
+      describe('proposal queued early is handled directly on the timelock', function () {
+        beforeEach(async function () {
+          await this.helper.connect(this.proposer).propose();
+          await this.helper.waitForSnapshot();
+          await this.helper.connect(this.voter1).vote({ support: VoteType.For });
+          await this.helper.queue();
+
+          this.timelockArgs = [
+            ...this.proposal.shortProposal.slice(0, 3),
+            ethers.ZeroHash,
+            timelockSalt(this.mock.target, this.proposal.descriptionHash),
+          ];
+        });
+
+        it('executed', async function () {
+          await this.helper.waitForEta();
+          await this.timelock.executeBatch(...this.timelockArgs);
+
+          await expect(this.mock.state(this.proposal.id)).to.eventually.equal(ProposalState.Executed);
+        });
+
+        it('canceled', async function () {
+          await this.timelock.connect(this.proposer).cancel(this.timelock.hashOperationBatch(...this.timelockArgs));
+
+          await expect(this.mock.state(this.proposal.id)).to.eventually.equal(ProposalState.Canceled);
+          await expect(this.mock.proposalDeadline(this.proposal.id)).to.eventually.be.gte(await this.mock.clock());
+        });
       });
     });
   }
