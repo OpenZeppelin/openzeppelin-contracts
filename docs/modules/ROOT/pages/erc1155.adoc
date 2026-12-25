@@ -106,9 +106,9 @@ A key difference when using xref:api:token/ERC1155.adoc#IERC1155-safeTransferFro
 ERC1155InvalidReceiver("<ADDRESS>")
 ----
 
-This is a good thing! It means that the recipient contract has not registered itself as aware of the ERC-1155 protocol, so transfers to it are disabled to *prevent tokens from being locked forever*. As an example, https://etherscan.io/token/0xa74476443119A942dE498590Fe1f2454d7D4aC0d?a=0xa74476443119A942dE498590Fe1f2454d7D4aC0d[the Golem contract currently holds over 350k `GNT` tokens], and lacks methods to get them out of there. This has happened to virtually every ERC20-backed project, usually due to user error.
+For a recipient with deployed code, the token contract calls `onERC1155Received` and requires its selector as the return value. OpenZeppelin Contracts raises `ERC1155InvalidReceiver` if the callback returns a different selector or reverts with empty revert data. If the callback reverts with data, the token contract propagates it. This acceptance check helps prevent tokens from being locked in contracts that cannot receive them. As an example, https://etherscan.io/token/0xa74476443119A942dE498590Fe1f2454d7D4aC0d?a=0xa74476443119A942dE498590Fe1f2454d7D4aC0d[the Golem contract currently holds over 350k `GNT` tokens], and lacks methods to get them out of there. This has happened to virtually every ERC20-backed project, usually due to user error.
 
-In order for our contract to receive ERC-1155 tokens we can inherit from the convenience contract xref:api:token/ERC1155.adoc#ERC1155Holder[`ERC1155Holder`] which handles the registering for us. However, we need to remember to implement functionality to allow tokens to be transferred out of our contract:
+To receive ERC-1155 tokens in our contract, we can inherit from xref:api:token/ERC1155.adoc#ERC1155Holder[`ERC1155Holder`]. It implements the single and batch receiver callbacks and returns the expected selectors. We still need to implement functionality to allow tokens to be transferred out of our contract:
 
 [source,solidity]
 ----
