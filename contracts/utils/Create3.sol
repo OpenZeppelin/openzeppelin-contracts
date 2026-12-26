@@ -3,7 +3,7 @@
 
 pragma solidity ^0.8.20;
 
-import {Create2} from "./Create2.sol";
+import {Create} from "./Create.sol";
 import {Errors} from "./Errors.sol";
 import {LowLevelCall} from "./LowLevelCall.sol";
 
@@ -19,7 +19,7 @@ import {LowLevelCall} from "./LowLevelCall.sol";
  * NOTE: To get the same deployment address on multiple chains, the deployer contract must live at the same address on
  * each chain.
  *
- * See {Create2} for counterfactual deployments that include the bytecodehash in the computation of the address.
+ * See {Create} for counterfactual deployments that include the bytecodehash in the computation of the address.
  */
 library Create3 {
     /**
@@ -91,7 +91,7 @@ library Create3 {
             revert Create3EmptyBytecode();
         }
         // This fails if the salt was already used. Will never return address(0).
-        address proxy = Create2.deploy(0, salt, abi.encodePacked(PROXY_INITCODE));
+        address proxy = Create.create2(0, salt, abi.encodePacked(PROXY_INITCODE));
         // Perform the actual deployment (create on the proxy with nonce 1).
         bool success = LowLevelCall.callNoReturn(proxy, amount, bytecode);
         if (!success) {
@@ -118,7 +118,7 @@ library Create3 {
      * `deployer`. If `deployer` is this contract's address, returns the same value as {computeAddress}.
      */
     function computeAddress(bytes32 salt, address deployer) internal pure returns (address) {
-        return _computeCreateAddress(Create2.computeAddress(salt, PROXY_INITCODE_HASH, deployer));
+        return _computeCreateAddress(Create.getCreate2Address(salt, PROXY_INITCODE_HASH, deployer));
     }
 
     /// @dev Compute the address of the first contract that `creator` would deploy using CREATE (nonce 1).

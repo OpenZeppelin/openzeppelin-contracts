@@ -4,7 +4,7 @@
 pragma solidity ^0.8.26;
 
 import {IERC1967} from "../../interfaces/IERC1967.sol";
-import {Create2} from "../../utils/Create2.sol";
+import {Create} from "../../utils/Create.sol";
 import {Errors} from "../../utils/Errors.sol";
 import {ERC1967Utils} from "./ERC1967Utils.sol";
 
@@ -195,7 +195,7 @@ library ERC1967Clones {
         bytes32 salt,
         address deployer
     ) internal pure returns (address) {
-        return Create2.computeAddress(salt, _getCloneHash(implementation), deployer);
+        return Create.getCreate2Address(salt, _getCloneHash(implementation), deployer);
     }
 
     function _getCloneHash(address implementation) private pure returns (bytes32 bytecodeHash) {

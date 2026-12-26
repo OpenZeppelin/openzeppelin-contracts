@@ -3,7 +3,7 @@
 
 pragma solidity ^0.8.31;
 
-import {Create2} from "../utils/Create2.sol";
+import {Create} from "../utils/Create.sol";
 import {Errors} from "../utils/Errors.sol";
 import {Math} from "../utils/math/Math.sol";
 
@@ -215,7 +215,7 @@ library Clones {
         uint256 value
     ) internal returns (address instance) {
         bytes memory bytecode = _cloneCodeWithImmutableArgs(implementation, args);
-        return Create2.deploy(value, salt, bytecode);
+        return Create.create2(value, salt, bytecode);
     }
 
     /**
@@ -228,7 +228,7 @@ library Clones {
         address deployer
     ) internal pure returns (address predicted) {
         bytes memory bytecode = _cloneCodeWithImmutableArgs(implementation, args);
-        return Create2.computeAddress(salt, keccak256(bytecode), deployer);
+        return Create.getCreate2Address(salt, keccak256(bytecode), deployer);
     }
 
     /**

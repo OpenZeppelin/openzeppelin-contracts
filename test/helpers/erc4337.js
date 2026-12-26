@@ -125,7 +125,7 @@ const parseInitCode = initCode => ({
 export class ERC4337Helper {
   constructor(connection) {
     this.connection = connection;
-    this.factoryAsPromise = connection.ethers.deployContract('$Create2');
+    this.factoryAsPromise = connection.ethers.deployContract('$Create');
   }
 
   async wait() {
@@ -151,7 +151,7 @@ export class ERC4337Helper {
     } else {
       const initCode = await accountFactory
         .getDeployTransaction(...extraArgs)
-        .then(tx => factory.interface.encodeFunctionData('$deploy', [0, params.salt ?? random.bytes32(), tx.data]))
+        .then(tx => factory.interface.encodeFunctionData('$create2', [0, params.salt ?? random.bytes32(), tx.data]))
         .then(deployCode => ethers.concat([factory.target, deployCode]));
 
       const instance = await this.connection.ethers.provider
