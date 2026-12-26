@@ -24,9 +24,9 @@ async function fixture() {
     .then(factory => ethers.concat([factory.bytecode, factory.interface.encodeDeploy([other.address, 0n, 0n])]));
 
   // Bytecode for deploying a contract that has no constructor logic.
-  // Here we use the Create2 helper factory.
+  // Here we use the Create helper factory.
   const constructorLessBytecode = await ethers
-    .getContractFactory('$Create2')
+    .getContractFactory('$Create')
     .then(factory => ethers.concat([factory.bytecode, factory.interface.encodeDeploy([])]));
 
   const mockFactory = await ethers.getContractFactory('ConstructorMock');
