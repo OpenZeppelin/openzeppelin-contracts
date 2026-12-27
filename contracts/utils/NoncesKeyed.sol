@@ -38,38 +38,17 @@ abstract contract NoncesKeyed is Nonces {
     }
 
     /**
-     * @dev Same as {_useNonce} but checking that `nonce` is the next valid for `owner`.
+     * @dev Consumes the next nonce for `owner` and `key`, reverting if its sequence number differs from `nonce`.
      *
-     * This version takes the key and the nonce in a single uint256 parameter:
-     * - use the first 24 bytes for the key
-     * - use the last 8 bytes for the nonce
-     */
-    function _useCheckedNonce(address owner, uint256 keyNonce) internal virtual override {
-        (uint192 key, ) = _unpack(keyNonce);
-        if (key == 0) {
-            super._useCheckedNonce(owner, keyNonce);
-        } else {
-            uint256 current = _useNonce(owner, key);
-            if (keyNonce != current) revert InvalidAccountNonce(owner, current);
-        }
-    }
-
-    /**
-     * @dev Same as {_useNonce} but checking that `nonce` is the next valid for `owner`.
-     *
-     * This version takes the key and the nonce as two different parameters.
+     * The two-argument overload inherited from {Nonces} always checks the default sequence (key zero).
      */
     function _useCheckedNonce(address owner, uint192 key, uint64 nonce) internal virtual {
-        _useCheckedNonce(owner, _pack(key, nonce));
+        uint256 current = _useNonce(owner, key);
+        if (_pack(key, nonce) != current) revert InvalidAccountNonce(owner, current);
     }
 
     /// @dev Pack key and nonce into a keyNonce
     function _pack(uint192 key, uint64 nonce) private pure returns (uint256) {
         return (uint256(key) << 64) | nonce;
-    }
-
-    /// @dev Unpack a keyNonce into its key and nonce components
-    function _unpack(uint256 keyNonce) private pure returns (uint192 key, uint64 nonce) {
-        return (uint192(keyNonce >> 64), uint64(keyNonce));
     }
 }

@@ -118,29 +118,17 @@ export function shouldBehaveLikeNoncesKeyed() {
         await expect(this.mock.nonces(sender, ethers.Typed.uint192(0n))).to.eventually.equal(currentNonce + 1n);
       });
 
-      it('use nonce at another key', async function () {
-        const currentNonce = await this.mock.nonces(sender, ethers.Typed.uint192(17n));
+      it('checks a packed nonce against the default sequence without consuming either nonce', async function () {
+        const key = ethers.Typed.uint192(17n);
+        const packedNonce = await this.mock.nonces(sender, key);
+        await this.mock.$_useCheckedNonce(sender, 0n);
 
-        await this.mock.$_useCheckedNonce(sender, currentNonce);
-
-        await expect(this.mock.nonces(sender, ethers.Typed.uint192(17n))).to.eventually.equal(currentNonce + 1n);
-      });
-
-      it('reverts when nonce is not the expected', async function () {
-        const currentNonce = await this.mock.nonces(sender, ethers.Typed.uint192(42n));
-
-        // use and increment
-        await this.mock.$_useCheckedNonce(sender, currentNonce);
-
-        // reuse same nonce
-        await expect(this.mock.$_useCheckedNonce(sender, currentNonce))
+        await expect(this.mock.$_useCheckedNonce(sender, packedNonce))
           .to.be.revertedWithCustomError(this.mock, 'InvalidAccountNonce')
-          .withArgs(sender, currentNonce + 1n);
+          .withArgs(sender, 1n);
 
-        // use "future" nonce too early
-        await expect(this.mock.$_useCheckedNonce(sender, currentNonce + 10n))
-          .to.be.revertedWithCustomError(this.mock, 'InvalidAccountNonce')
-          .withArgs(sender, currentNonce + 1n);
+        await expect(this.mock.nonces(sender)).to.eventually.equal(1n);
+        await expect(this.mock.nonces(sender, key)).to.eventually.equal(packedNonce);
       });
     });
 
