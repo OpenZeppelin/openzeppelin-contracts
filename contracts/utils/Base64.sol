@@ -39,8 +39,9 @@ library Base64 {
      *
      * * Supports padded and unpadded inputs.
      * * Supports both encoding ({encode} and {encodeURL}) seamlessly.
-     * * Reverts with {InvalidBase64Char} on an invalid character. Validation is lenient: the trailing character
-     *   of a `1 mod 4` length input (never valid Base64) is ignored and left unvalidated.
+     * * Reverts with {InvalidBase64Char} on an invalid character.
+     * * Validation is lenient: only the alphabet is checked. Padding position and trailing bits are not checked, and
+     *   the last byte of a `1 mod 4` length input is not read.
      * * See {tryDecode} for a variant that does not revert.
      */
     function decode(string memory data) internal pure returns (bytes memory) {
