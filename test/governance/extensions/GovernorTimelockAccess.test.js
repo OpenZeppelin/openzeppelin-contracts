@@ -920,7 +920,7 @@ describe('GovernorTimelockAccess', function () {
 
             const { id } = await this.helper.setProposal([operation.operation], 'descr');
             await this.helper.propose();
-            expect(await this.mock.proposalExecutionPlan(id)).to.deep.equal([delay, [true], [true]]);
+            await expect(this.mock.proposalExecutionPlan(id)).to.eventually.deep.equal([delay, [true], [true]]);
 
             await this.helper.waitForSnapshot();
             await this.helper.connect(this.voter1).vote({ support: VoteType.For });
@@ -1100,7 +1100,7 @@ describe('GovernorTimelockAccess', function () {
 
           const { id } = await this.helper.setProposal([operation.operation], 'descr');
           await this.helper.propose();
-          expect(await this.mock.proposalExecutionPlan(id)).to.deep.equal([0n, [true], [false]]);
+          await expect(this.mock.proposalExecutionPlan(id)).to.eventually.deep.equal([0n, [true], [false]]);
         });
       });
 
