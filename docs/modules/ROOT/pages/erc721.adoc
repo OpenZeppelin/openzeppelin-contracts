@@ -56,3 +56,16 @@ For more information about the `tokenURI` metadata JSON Schema, check out the ht
 NOTE: You'll notice that the item's information is included in the metadata, but that information isn't on-chain! So a game developer could change the underlying metadata, changing the rules of the game! 
 
 TIP: If you'd like to put all item information on-chain, you can extend ERC-721 to do so (though it will be rather costly) by providing a xref:utilities.adoc#base64[`Base64`] Data URI with the JSON schema encoded. You could also leverage IPFS to store the tokenURI information, but these techniques are out of the scope of this overview guide.
+
+
+== Querying an account's tokens
+
+The core ERC-721 interface provides `balanceOf` and `ownerOf`, but not a list of token IDs owned by an account. The Enumerable extension is optional: check `supportsInterface(0x780e9d63)` using ERC-165 before relying on it. OpenZeppelin provides xref:api:token/ERC721.adoc#ERC721Enumerable[`ERC721Enumerable`] for contracts that opt in.
+
+For a collection that supports enumeration, read `balanceOf(owner)`, then call `tokenOfOwnerByIndex(owner, index)` for each index from zero up to, but not including, the balance. The return values are token IDs, not indexes; token IDs need not be consecutive, and their order can change when tokens are transferred or burned.
+
+Make all of these reads at the same block. Calls against `latest` can observe different states between requests, causing missing or duplicate results or an out-of-bounds index. Choose a sufficiently finalized block for the application and handle reorganizations: where supported, identifying the block by hash avoids accidentally mixing states at a block number that has been reorganized.
+
+Listing an account's n tokens requires n index lookups in addition to the balance read. On-chain loops can exceed gas limits for large balances; off-chain batching may reduce network round trips but remains subject to provider limits. `ERC721Enumerable` maintains additional storage, increasing the cost of minting, transfers, and burns, so it may not be the best choice for every collection.
+
+For applications that do not need on-chain enumeration, an off-chain index of ownership changes is another option. Indexers must handle reorganizations and the collection's initialization and event conventions. ERC-721 permits tokens to be created during contract construction without emitting `Transfer`, and collections using https://eips.ethereum.org/EIPS/eip-2309[ERC-2309] can emit `ConsecutiveTransfer` for a range instead of individual `Transfer` events. Consequently, replaying `Transfer` events alone is not a universal way to discover every token.
