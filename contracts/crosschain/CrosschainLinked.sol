@@ -64,6 +64,11 @@ abstract contract CrosschainLinked is ERC7786Recipient {
      * @dev Internal setter to change the ERC-7786 gateway and counterpart for a given chain. Called at construction.
      *
      * Note: The `counterpart` parameter is the full InteroperableAddress (chain ref + address).
+     *
+     * IMPORTANT: `counterpart` must be byte-for-byte identical to the sender reported by `gateway` for the counterpart
+     * (typically `InteroperableAddress.formatEvmV1(chainid, addr)` for EVM chains). Encodings that decode to the same
+     * chain and address but differ in bytes (e.g. a chain reference with leading zeros, or trailing bytes) are
+     * accepted but never match incoming messages, which are then rejected.
      */
     function _setLink(address gateway, bytes memory counterpart, bool allowOverride) internal virtual {
         // Sanity check, this should revert if gateway is not an ERC-7786 implementation. Note that since
@@ -97,6 +102,32 @@ abstract contract CrosschainLinked is ERC7786Recipient {
     ) internal virtual returns (bytes32) {
         (address gateway, bytes memory counterpart) = getLink(chain);
         return IERC7786GatewaySource(gateway).sendMessage(counterpart, payload, attributes);
+    }
+
+    /**
+     * @dev Variant of {_isValidReceiver-bytes2-bytes-bytes-} that takes a full InteroperableAddress (chain ref +
+     * address). Returns `false` if `receiver` cannot be parsed.
+     *
+     * NOTE: This function is not virtual, {_isValidReceiver-bytes2-bytes-bytes-} should be overridden instead.
+     */
+    function _isValidReceiver(bytes memory receiver) internal view returns (bool) {
+        (bool success, bytes2 chainType, bytes memory chainReference, bytes memory addr) = receiver.tryParseV1();
+        return success && _isValidReceiver(chainType, chainReference, addr);
+    }
+
+    /**
+     * @dev Returns whether `addr` is a valid receiver on the chain identified by `chainType` and `chainReference`. By
+     * default, this rejects addresses that are empty or have an invalid length, as well as the zero address on EVM
+     * chains. The chain reference is not used by default, but is available to overrides.
+     */
+    function _isValidReceiver(
+        bytes2 chainType,
+        bytes memory /* chainReference */,
+        bytes memory addr
+    ) internal view virtual returns (bool) {
+        return
+            InteroperableAddress.isValidAddressLength(chainType, addr) &&
+            (chainType != 0x0000 || bytes20(addr) != bytes20(0));
     }
 
     /// @inheritdoc ERC7786Recipient

@@ -275,6 +275,51 @@ describe('ERC7540Delay', function () {
     });
   });
 
+  describe('zero-amount claims', function () {
+    beforeEach(async function () {
+      [this.user, this.other] = await ethers.getSigners();
+    });
+
+    it('mint(0) does not consume a request worth less than one share', async function () {
+      // 99 assets back 1 share, so 10 assets are worth floor(10 * 2 / 100) = 0 shares
+      await this.token.$_mint(this.mock, 99n);
+      await this.mock.$_mint(this.other, 1n);
+
+      await this.token.$_mint(this.user, 10n);
+      await this.token.connect(this.user).approve(this.mock, ethers.MaxUint256);
+      await this.mock.connect(this.user).requestDeposit(10n, this.user, this.user);
+      await time.increaseBy.timestamp(delay);
+
+      await expect(this.mock.maxDeposit(this.user)).to.eventually.equal(10n);
+      await expect(this.mock.maxMint(this.user)).to.eventually.equal(0n);
+
+      await expect(this.mock.connect(this.user).mint(0n, this.user, ethers.Typed.address(this.user)))
+        .to.emit(this.mock, 'Deposit')
+        .withArgs(this.user, this.user, 0n, 0n);
+
+      await expect(this.mock.maxDeposit(this.user)).to.eventually.equal(10n);
+    });
+
+    it('withdraw(0) does not consume a request worth less than one asset', async function () {
+      // 1 asset backs 99 shares, so 10 shares are worth floor(10 * 2 / 100) = 0 assets
+      await this.token.$_mint(this.mock, 1n);
+      await this.mock.$_mint(this.other, 89n);
+      await this.mock.$_mint(this.user, 10n);
+
+      await this.mock.connect(this.user).requestRedeem(10n, this.user, this.user);
+      await time.increaseBy.timestamp(delay);
+
+      await expect(this.mock.maxRedeem(this.user)).to.eventually.equal(10n);
+      await expect(this.mock.maxWithdraw(this.user)).to.eventually.equal(0n);
+
+      await expect(this.mock.connect(this.user).withdraw(0n, this.user, this.user))
+        .to.emit(this.mock, 'Withdraw')
+        .withArgs(this.user, this.user, this.user, 0n, 0n);
+
+      await expect(this.mock.maxRedeem(this.user)).to.eventually.equal(10n);
+    });
+  });
+
   describe('capped claims', function () {
     const cap = 400n;
     const amount = 1000n;

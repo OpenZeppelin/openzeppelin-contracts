@@ -10,6 +10,7 @@ import {
   encodeBatch,
   encodeDelegate,
 } from '../helpers/erc7579';
+import { shouldSupportInterfaces } from '../utils/introspection/SupportsInterface.behavior';
 
 const connection = await network.create();
 const {
@@ -192,6 +193,42 @@ describe('CrosschainRemoteController & CrosschainRemoteExecutor', function () {
       await expect(
         this.executor.reconfigure(this.newGateway, chain.toErc7930(this.other)),
       ).to.be.revertedWithCustomError(this.executor, 'AccessRestricted');
+    });
+  });
+
+  describe('receive assets', function () {
+    beforeEach(async function () {
+      // Non-exposed executor: the `$` wrapper would add a `receive` function if the contract lacked one.
+      this.mock = await ethers.deployContract('CrosschainRemoteExecutor', [this.gateway, chain.toErc7930(this.admin)]);
+    });
+
+    shouldSupportInterfaces(['ERC1155Receiver']);
+
+    it('native currency', async function () {
+      const value = ethers.parseEther('1');
+      await expect(this.other.sendTransaction({ to: this.mock, value })).to.changeEtherBalances(
+        ethers,
+        [this.other, this.mock],
+        [-value, value],
+      );
+    });
+
+    it('ERC-721 safe transfer', async function () {
+      const token = await ethers.deployContract('$ERC721', ['Name', 'Symbol']);
+      await token['$_safeMint(address,uint256)'](this.mock, 1n);
+      await expect(token.ownerOf(1n)).to.eventually.equal(this.mock);
+    });
+
+    it('ERC-1155 transfer', async function () {
+      const token = await ethers.deployContract('$ERC1155', ['https://token.com/']);
+      await token.$_mint(this.mock, 1n, 10n, '0x');
+      await expect(token.balanceOf(this.mock, 1n)).to.eventually.equal(10n);
+    });
+
+    it('ERC-1155 batch transfer', async function () {
+      const token = await ethers.deployContract('$ERC1155', ['https://token.com/']);
+      await token.$_mintBatch(this.mock, [1n, 2n], [10n, 20n], '0x');
+      await expect(token.balanceOfBatch([this.mock, this.mock], [1n, 2n])).to.eventually.deep.equal([10n, 20n]);
     });
   });
 });

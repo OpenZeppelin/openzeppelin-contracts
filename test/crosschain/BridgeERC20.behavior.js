@@ -97,6 +97,19 @@ export function shouldBehaveLikeBridgeERC20({ chainAIsCustodial = false, chainBI
           'CrosschainFungibleInvalidAddress',
         );
       });
+
+      it('reverts if the receiver is the zero EVM address', async function () {
+        const [alice] = this.accounts;
+        const to = this.helpers.chain.toErc7930(ethers.ZeroAddress);
+
+        await this.tokenA.$_mint(alice, amount);
+        await this.tokenA.connect(alice).approve(this.bridgeA, ethers.MaxUint256);
+
+        await expect(this.bridgeA.connect(alice).crosschainTransfer(to, amount)).to.be.revertedWithCustomError(
+          this.bridgeA,
+          'CrosschainFungibleInvalidAddress',
+        );
+      });
     });
 
     describe('restrictions', function () {

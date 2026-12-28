@@ -61,8 +61,6 @@ library RateLimiter {
     /**
      * @dev The per-`key` state of a {RefillingBucket} entry.
      *
-     * `lastUsed` and `lastTimepoint` record the used quantity and the time it was recorded at the entry's last
-     * update. The current state is reconstructed lazily from these two fields on read (see {state}), keeping storage
      * `lastUsed` is the used quantity at the entry's last update, and `lastTimepoint` the moment from which refill is
      * accounted, which is at most the time of that update. The current state is reconstructed lazily from these two
      * fields on read (see {state}), keeping storage cost constant at one packed slot per entry regardless of how many
@@ -94,7 +92,7 @@ library RateLimiter {
 
     /**
      * @dev Returns the current `used` and `available` quantities for the `key` bucket, accounting for the time-based
-     * refill that has accrued since that entry's last update.
+     * refill that has accrued since that entry's last timepoint.
      *
      * NOTE: A `window` of 0 is treated as 1 second in the refill computation: the effective refill rate becomes
      * `capacity` per second, and an uninitialized limiter (`capacity = window = 0`) reports as an empty bucket.
@@ -125,6 +123,11 @@ library RateLimiter {
      * available quantity is insufficient.
      *
      * A `quantity` of 0 is always accepted and does not modify storage.
+     *
+     * NOTE: While the bucket is not full, each successful consumption discards up to one unit or one second's worth of
+     * refill, whichever is smaller: whole units are always credited, and the stored timepoint is rounded up to a whole
+     * second. The loss is therefore less than one unit per consumption, which only matters when consumptions are a few
+     * units each.
      */
     function tryConsume(RefillingBucket storage self, bytes32 key, uint256 quantity) internal returns (bool) {
         if (quantity == 0) {
@@ -161,9 +164,10 @@ library RateLimiter {
      * @dev Updates the shared `capacity` and `window` of the limiter, affecting every entry.
      *
      * NOTE: The new settings will retroactively affect all the keys. The new replenishing rate (capacity / window) is
-     * applied from the last update timepoint of each key. When a key is not fully replenished, that timepoint is the
-     * moment its last whole unit was refilled, which may precede its last consumption by less than one unit-period
-     * (`window / capacity` seconds under the previous settings); that interval is re-accounted at the new rate.
+     * applied from the last timepoint of each key. When a key is not fully replenished, that timepoint is the first
+     * whole second at or after the moment its last whole unit was refilled. It may precede the key's last consumption
+     * by less than one unit-period (`window / capacity` seconds under the previous settings); that interval is
+     * re-accounted at the new rate.
      * Therefore, if the new settings correspond to a faster replenishing rate, some quantity may become available
      * immediately. Conversely, if the new settings correspond to a slower replenishing rate, some quantity that would
      * otherwise be available immediately may become unavailable. This side effect can be mitigated by calling {sync}
@@ -176,14 +180,14 @@ library RateLimiter {
     }
 
     /**
-     * @dev Refreshes the `key` bucket by applying the accrued refill since its last update timepoint to `lastUsed`
+     * @dev Refreshes the `key` bucket by applying the accrued refill since its last timepoint to `lastUsed`
      * and `lastTimepoint`, effectively moving that entry's timepoint forward to now. This can be used to mitigate the
      * side effect of {updateSettings-struct-RateLimiter-RefillingBucket-uint48-uint208} when the replenishing rate is
      * modified. It must be called per key; there is no mechanism to sync all entries at once.
      *
-     * WARNING: Any partial refill accrued since the last whole unit was refilled is discarded. Calling this function
-     * repeatedly, at an interval shorter than the time it takes to refill one unit (`window / capacity`), prevents the
-     * bucket from refilling at all. Access to this function should be restricted accordingly.
+     * WARNING: Any partial refill not yet credited as a whole unit is discarded. Calling this function repeatedly, at
+     * an interval shorter than the time it takes to refill one unit (`window / capacity`), prevents the bucket from
+     * refilling at all. Access to this function should be restricted accordingly.
      */
     function sync(RefillingBucket storage self, bytes32 key) internal {
         self._items[key] = RefillingBucketItem({_lastTimepoint: Time.timestamp(), _lastUsed: uint208(used(self, key))});
@@ -193,9 +197,9 @@ library RateLimiter {
      * @dev Computes the current `used` and `available` quantities of the `key` bucket, along with the timepoint from
      * which any further refill should be accounted.
      *
-     * If the bucket is fully replenished, the timepoint is the current timestamp. Otherwise, it is the moment at which
-     * the last whole unit was refilled, so that the partial refill accrued since then is not lost when the entry is
-     * updated.
+     * If the bucket is fully replenished, the timepoint is the current timestamp. Otherwise, it is the first whole
+     * second at or after the moment the last whole unit was refilled. When the entry is updated, any refill accrued
+     * between that moment and that second is discarded, and any refill accrued after it is kept.
      *
      * NOTE: A `window` of 0 is treated as 1 second in the refill computation.
      */

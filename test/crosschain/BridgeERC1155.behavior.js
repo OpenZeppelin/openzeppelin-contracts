@@ -384,6 +384,23 @@ export function shouldBehaveLikeBridgeERC1155({ chainAIsCustodial = false, chain
           ),
         ).to.be.revertedWithCustomError(this.bridgeA, 'CrosschainMultiTokenInvalidAddress');
       });
+
+      it('reverts if the receiver is the zero EVM address', async function () {
+        const [alice] = this.accounts;
+        const to = this.helpers.chain.toErc7930(ethers.ZeroAddress);
+
+        await this.tokenA.$_mintBatch(alice, ids, values, '0x');
+        await this.tokenA.connect(alice).setApprovalForAll(this.bridgeA, true);
+
+        await expect(
+          this.bridgeA.connect(alice).getFunction('crosschainTransferFrom(address,bytes,uint256[],uint256[])')(
+            alice,
+            to,
+            ids,
+            values,
+          ),
+        ).to.be.revertedWithCustomError(this.bridgeA, 'CrosschainMultiTokenInvalidAddress');
+      });
     });
 
     describe('restrictions', function () {

@@ -170,6 +170,26 @@ describe('ERC7540EpochDeposit', function () {
         });
       });
 
+      it('reverts if the epoch changes during the asset transfer', async function () {
+        const [, user] = await ethers.getSigners();
+        const token = await ethers.deployContract('$ERC20Reentrant');
+        const mock = await ethers.deployContract('$ERC7540ManualEpochMock', [
+          name,
+          symbol,
+          token,
+          withTmpHolder ? '0x000000000000000000000000000000000000dead' : ethers.ZeroAddress,
+        ]);
+        await token.$_mint(user, 1000n);
+        await token.connect(user).approve(mock, ethers.MaxUint256);
+
+        // The asset calls `bumpEpoch` before moving the balances, as an ERC-777 `tokensToSend` hook could.
+        await token.scheduleReenter(1n, mock, mock.interface.encodeFunctionData('bumpEpoch'));
+
+        await expect(mock.connect(user).requestDeposit(100n, user, user))
+          .to.be.revertedWithCustomError(mock, 'ERC7540EpochDepositEpochChanged')
+          .withArgs(1n);
+      });
+
       describe('_fulfillDeposit', function () {
         let user;
 

@@ -3,6 +3,7 @@ import { expect } from 'chai';
 import { PANIC_CODES } from '@nomicfoundation/hardhat-ethers-chai-matchers/panic';
 import * as random from '../../helpers/random';
 import { shouldBehaveLikeERC20 } from '../ERC20/ERC20.behavior';
+import { shouldSupportInterfaces } from '../../utils/introspection/SupportsInterface.behavior';
 
 const {
   ethers,
@@ -47,6 +48,13 @@ async function fixture() {
   };
 }
 
+async function erc165Fixture() {
+  const [owner] = await ethers.getSigners();
+  const registry = await ethers.deployContract('ERC3643IdentityRegistryMock');
+  const compliance = await ethers.deployContract('ERC3643ComplianceMock');
+  return ethers.deployContract('ERC3643ERC165Mock', [name, symbol, registry, compliance, random.address(), owner]);
+}
+
 describe('ERC3643', function () {
   beforeEach(async function () {
     Object.assign(this, await loadFixture(fixture));
@@ -63,6 +71,14 @@ describe('ERC3643', function () {
     });
 
     shouldBehaveLikeERC20(initialSupply);
+  });
+
+  describe('interface ID', function () {
+    beforeEach(async function () {
+      this.mock = await loadFixture(erc165Fixture);
+    });
+
+    shouldSupportInterfaces(['ERC3643']);
   });
 
   describe('construction', function () {
@@ -569,6 +585,42 @@ describe('ERC3643', function () {
         .withArgs(this.holder, false, this.token)
         .to.not.emit(this.token, 'TokensFrozen');
       await expect(this.token.isFrozen(this.other)).to.eventually.be.true;
+    });
+
+    describe('with a derived isFrozen that adds a global freeze', function () {
+      beforeEach(async function () {
+        this.token = await ethers.deployContract('ERC3643GlobalFreezeMock', [
+          name,
+          symbol,
+          this.registry,
+          this.compliance,
+          this.onchainID,
+          this.owner,
+        ]);
+        await this.token.connect(this.owner).mint(this.holder, initialSupply);
+        await this.token.setGlobalFreeze(true);
+      });
+
+      it('carries the wallet freeze over while the global freeze is active', async function () {
+        await this.token.connect(this.owner).setAddressFrozen(this.holder, true);
+
+        await expect(this.token.connect(this.owner).recoveryAddress(this.holder, this.other, this.holderIdentity))
+          .to.emit(this.token, 'AddressFrozen')
+          .withArgs(this.other, true, this.token);
+
+        await this.token.setGlobalFreeze(false);
+        await expect(this.token.isFrozen(this.other)).to.eventually.be.true;
+        await expect(this.token.isFrozen(this.holder)).to.eventually.be.false;
+      });
+
+      it('does not freeze the new wallet when only the global freeze is active', async function () {
+        await expect(
+          this.token.connect(this.owner).recoveryAddress(this.holder, this.other, this.holderIdentity),
+        ).to.not.emit(this.token, 'AddressFrozen');
+
+        await this.token.setGlobalFreeze(false);
+        await expect(this.token.isFrozen(this.other)).to.eventually.be.false;
+      });
     });
 
     it('reverts when the new wallet is not verified', async function () {

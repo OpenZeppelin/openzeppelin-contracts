@@ -418,8 +418,8 @@ library EnumerableSet {
      *
      * Returns the removed value.
      *
-     * This is cheaper than {remove} when the caller already knows the index, because it skips the position lookup
-     * that {remove} performs.
+     * This skips the position lookup that {remove} performs. However, the removed value is copied from storage to
+     * memory to be returned, at a cost proportional to its length, so {remove} may be cheaper for long values.
      *
      * Note that there are no guarantees on the ordering of values inside the array, and it may change when more
      * values are added or removed.
