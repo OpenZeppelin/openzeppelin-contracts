@@ -127,9 +127,9 @@ contract MultiSignerERC7913Test is Test {
             uint256(0x40),
             uint256(0x80),
             uint256(1),
-            uint256(0x80), // points past `malformed` into `trailing`
+            uint256(0xc0), // points past `malformed` to signer element in `trailing`
             uint256(1),
-            uint256(0x40)
+            uint256(0xc0) // points past `malformed` to signature element in `trailing`
         );
         bytes memory trailing = abi.encode(abi.encodePacked(_signerAddr), sig0);
 
