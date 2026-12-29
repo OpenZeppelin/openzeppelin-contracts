@@ -19,8 +19,8 @@ import {Math} from "../utils/math/Math.sol";
  * deterministic method.
  *
  * NOTE: {predictDeterministicAddress} and {predictDeterministicAddressWithImmutableArgs} follow the EVM rules for
- * `CREATE2` address derivation. Some exotic chains derive contract addresses differently. On those chains, the
- * predicted address cannot be relied upon. Verify it on the target chain before depending on it.
+ * `CREATE2` address derivation. Some chains derive contract addresses differently. On those chains, the predicted
+ * address cannot be relied upon. Verify it on the target chain before depending on it.
  */
 library Clones {
     error CloneArgumentsTooLong();

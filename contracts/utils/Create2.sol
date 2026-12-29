@@ -15,9 +15,9 @@ import {LowLevelCall} from "./LowLevelCall.sol";
  * See the https://eips.ethereum.org/EIPS/eip-1014#motivation[EIP] for more
  * information.
  *
- * NOTE: {computeAddress} follows the EVM rules for `CREATE2` address derivation. Some exotic chains derive contract
- * addresses differently. On those chains, the computed address cannot be relied upon. Verify it on the target chain
- * before depending on it.
+ * NOTE: {computeAddress} follows the EVM rules for `CREATE2` address derivation. Some chains derive contract addresses
+ * differently. On those chains, the computed address cannot be relied upon. Verify it on the target chain before
+ * depending on it.
  */
 library Create2 {
     /**
