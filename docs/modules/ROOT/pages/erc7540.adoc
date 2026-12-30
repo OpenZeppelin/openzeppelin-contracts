@@ -348,6 +348,8 @@ NOTE: To enforce the per-controller isolation, the epoch strategy is a strict su
 
 Users that hit the queue limit must claim fulfilled epochs to free up slots before submitting new requests. Because claims walk from the front, an unresolved oldest epoch blocks all later-fulfilled ones behind it and prevents queue cleanup — admins should resolve epochs close to FIFO order.
 
+For example, Alice has 10 assets in fulfilled epoch 1, a pending request in epoch 2, and 10 assets in fulfilled epoch 3. Bob has only 10 assets in epoch 3. Both see 10 from `claimableDepositRequest(3, controller)` and `maxDeposit(controller)`. If each deposits 10, Alice claims from epoch 1 and Bob claims from epoch 3. Alice cannot claim from epoch 3 while epoch 2 remains pending. The same ordering applies to redemptions, with amounts in shares for `claimableRedeemRequest` and `maxRedeem`.
+
 === Rounding and dust handling
 
 Within a single epoch, claims pay each controller's pro-rata share floor-rounded against the remaining `totalAssets` / `totalShares`. In rare cases involving very small fulfillment values relative to the number of claimants, rounding can leave up to 1 wei of unclaimable per-controller residue. At realistic ERC-20 decimals this dust is sub-unit and economically immaterial.
