@@ -4,7 +4,6 @@
 pragma solidity ^0.8.31;
 
 import {SignatureChecker} from "../../utils/cryptography/SignatureChecker.sol";
-import {Nonces} from "../../utils/Nonces.sol";
 import {NoncesKeyed} from "../../utils/NoncesKeyed.sol";
 import {Governor} from "../Governor.sol";
 
@@ -15,10 +14,6 @@ import {Governor} from "../Governor.sol";
  * NOTE: Traditional (un-keyed) nonces are still supported and can continue to be used as if this extension was not present.
  */
 abstract contract GovernorNoncesKeyed is Governor, NoncesKeyed {
-    function _useCheckedNonce(address owner, uint256 nonce) internal virtual override(Nonces, NoncesKeyed) {
-        super._useCheckedNonce(owner, nonce);
-    }
-
     /**
      * @dev Check the signature against keyed nonce and falls back to the traditional nonce.
      *

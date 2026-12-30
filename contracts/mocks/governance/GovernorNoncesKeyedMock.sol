@@ -2,7 +2,7 @@
 
 pragma solidity ^0.8.24;
 
-import {Governor, Nonces} from "../../governance/Governor.sol";
+import {Governor} from "../../governance/Governor.sol";
 import {GovernorSettings} from "../../governance/extensions/GovernorSettings.sol";
 import {GovernorCountingSimple} from "../../governance/extensions/GovernorCountingSimple.sol";
 import {GovernorVotesQuorumFraction} from "../../governance/extensions/GovernorVotesQuorumFraction.sol";
@@ -36,9 +36,5 @@ abstract contract GovernorNoncesKeyedMock is
         bytes memory signature
     ) internal virtual override(Governor, GovernorNoncesKeyed) returns (bool) {
         return super._validateExtendedVoteSig(proposalId, support, voter, reason, params, signature);
-    }
-
-    function _useCheckedNonce(address owner, uint256 nonce) internal virtual override(Nonces, GovernorNoncesKeyed) {
-        super._useCheckedNonce(owner, nonce);
     }
 }

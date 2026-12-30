@@ -25,8 +25,9 @@ abstract contract ERC20TransferAuthorization is ERC3009, NoncesKeyed {
      * that has not yet been consumed.
      */
     function authorizationState(address authorizer, bytes32 nonce) public view virtual override returns (bool) {
+        (uint192 key, uint64 sequence) = _unpackNonce(nonce);
         // Truncating `nonces()` to uint64 is safe: reaching 2^64 sequential uses for a single key is infeasible.
-        return uint64(nonces(authorizer, uint192(uint256(nonce) >> 64))) > uint64(uint256(nonce));
+        return uint64(nonces(authorizer, key)) > sequence;
     }
 
     /// @dev Same as {transferWithAuthorization} but with a bytes signature.
@@ -86,6 +87,12 @@ abstract contract ERC20TransferAuthorization is ERC3009, NoncesKeyed {
      * additional side effects through `_consumeNonce` must reintroduce those side effects themselves.
      */
     function _consumeNonce(address authorizer, bytes32 nonce) internal virtual override {
-        _useCheckedNonce(authorizer, uint256(nonce));
+        (uint192 key, uint64 sequence) = _unpackNonce(nonce);
+        _useCheckedNonce(authorizer, key, sequence);
+    }
+
+    /// @dev Splits an authorization nonce into its 192-bit key and 64-bit sequence number.
+    function _unpackNonce(bytes32 nonce) private pure returns (uint192 key, uint64 sequence) {
+        return (uint192(uint256(nonce) >> 64), uint64(uint256(nonce)));
     }
 }
