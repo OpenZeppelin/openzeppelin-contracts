@@ -24,6 +24,11 @@ pragma solidity ^0.8.20;
  *   with more gas.
  * * When the simulation completes, the caller still has to pay for receiving the return data, which may cause it to
  *   run out of gas.
+ *
+ * NOTE: This library follows the EVM rules for `CREATE2` address derivation to locate the simulator. It does not work
+ * on chains that derive contract addresses differently. On those chains, the first simulation deploys the simulator at
+ * a different address than the one {getSimulator} returns, so {simulateCall} reports a failure with empty return data
+ * without calling `target`. Later simulations revert.
  */
 library SimulateCall {
     /// @dev Simulates a call to the target contract through a dynamically deployed simulator.

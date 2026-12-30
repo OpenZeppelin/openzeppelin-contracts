@@ -19,6 +19,11 @@ import {LowLevelCall} from "./LowLevelCall.sol";
  * NOTE: To get the same deployment address on multiple chains, the deployer contract must live at the same address on
  * each chain.
  *
+ * NOTE: {computeAddress} follows the EVM rules for `CREATE2` and `CREATE` address derivation. So does the address
+ * returned by {deploy}, which is computed the same way rather than read from the deployment. Some chains derive
+ * contract addresses differently. On those chains, neither address can be relied upon. Verify it on the target chain
+ * before depending on it.
+ *
  * See {Create2} for counterfactual deployments that include the bytecodehash in the computation of the address.
  */
 library Create3 {

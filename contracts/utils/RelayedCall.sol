@@ -19,6 +19,11 @@ pragma solidity ^0.8.20;
  * NOTE: This library uses the PUSH0 opcode that was introduced in the Shanghai hardfork. While this instruction is
  * now widely supported, developers using the library on exotic chains should verify that their target chain has
  * supports for EIP-3855.
+ *
+ * NOTE: This library follows the EVM rules for `CREATE2` address derivation to locate the relayer. It does not work on
+ * chains that derive contract addresses differently. On those chains, the first use of a salt deploys the relayer at a
+ * different address than the one {getRelayer} returns, so {relayCall} reports success without calling `target` and
+ * any `value` sent is lost. Later uses of the same salt revert.
  */
 library RelayedCall {
     /// @dev Relays a call to the target contract through a dynamically deployed relay contract.
