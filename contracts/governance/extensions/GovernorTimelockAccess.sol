@@ -40,8 +40,8 @@ import {IGovernor, Governor} from "../Governor.sol";
  * Calls to the `AccessManager` itself are planned according to the restrictions {AccessManager} applies to its admin
  * functions, which depend on the call arguments (e.g., the admin delay of the target passed to
  * {AccessManager-setTargetClosed}). Proposing such a call reverts if that argument cannot be decoded, since the manager
- * would reject the call. A manager that customizes these restrictions may produce execution plans that fail to queue or
- * execute.
+ * would reject the call. An `IAccessManager` implementation whose admin restrictions differ from {AccessManager} may
+ * produce execution plans that fail to queue or execute.
  *
  * NOTE: `AccessManager` does not support scheduling more than one operation with the same target and calldata at
  * the same time. See {AccessManager-schedule} for a workaround.
