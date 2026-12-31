@@ -6,6 +6,7 @@ pragma solidity ^0.8.31;
 import {IERC7786GatewaySource} from "../interfaces/IERC7786.sol";
 import {Bytes} from "../utils/Bytes.sol";
 import {InteroperableAddress} from "../utils/draft-InteroperableAddress.sol";
+import {Time} from "../utils/types/Time.sol";
 import {ERC7786Recipient} from "./ERC7786Recipient.sol";
 
 /**
@@ -27,7 +28,15 @@ abstract contract CrosschainLinked is ERC7786Recipient {
         address gateway;
         bytes counterpart; // Full InteroperableAddress (chain ref + address)
     }
+
+    struct PreviousLink {
+        address gateway;
+        uint48 expiry;
+        bytes counterpart; // Full InteroperableAddress (chain ref + address)
+    }
+
     mapping(bytes chain => Link) private _links;
+    mapping(bytes chain => PreviousLink) private _previousLinks;
 
     /**
      * @dev Emitted when a new link is registered.
@@ -61,7 +70,35 @@ abstract contract CrosschainLinked is ERC7786Recipient {
     }
 
     /**
+     * @dev Returns the previous ERC-7786 gateway and counterpart for a given chain, along with the timestamp until
+     * which messages received through them are still accepted. See {_setLink-address-bytes-bool-uint32-}.
+     *
+     * Note: The `chain` parameter is a "chain-only" InteroperableAddress (empty address) and the `counterpart` returns
+     * the full InteroperableAddress (chain ref + address) that is on `chain`.
+     */
+    function getPreviousLink(
+        bytes memory chain
+    ) public view virtual returns (address gateway, bytes memory counterpart, uint48 expiry) {
+        PreviousLink storage self = _previousLinks[chain];
+        return (self.gateway, self.counterpart, self.expiry);
+    }
+
+    /**
+     * @dev Variant of {_setLink-address-bytes-bool-uint32-} with no grace period: messages received through the
+     * previous link are rejected immediately.
+     *
+     * NOTE: This function is not virtual, {_setLink-address-bytes-bool-uint32-} should be overridden instead.
+     */
+    function _setLink(address gateway, bytes memory counterpart, bool allowOverride) internal {
+        _setLink(gateway, counterpart, allowOverride, 0);
+    }
+
+    /**
      * @dev Internal setter to change the ERC-7786 gateway and counterpart for a given chain. Called at construction.
+     *
+     * When overriding an existing link, messages received through the previous gateway from the previous counterpart
+     * keep being accepted for `gracePeriod` seconds. This gives messages that were in flight when the link was changed
+     * a chance to be delivered. Only the last replaced link is kept: any earlier one stops being accepted immediately.
      *
      * Note: The `counterpart` parameter is the full InteroperableAddress (chain ref + address).
      *
@@ -70,7 +107,12 @@ abstract contract CrosschainLinked is ERC7786Recipient {
      * chain and address but differ in bytes (e.g. a chain reference with leading zeros, or trailing bytes) are
      * accepted but never match incoming messages, which are then rejected.
      */
-    function _setLink(address gateway, bytes memory counterpart, bool allowOverride) internal virtual {
+    function _setLink(
+        address gateway,
+        bytes memory counterpart,
+        bool allowOverride,
+        uint32 gracePeriod
+    ) internal virtual {
         // Sanity check, this should revert if gateway is not an ERC-7786 implementation. Note that since
         // supportsAttribute returns data, an EOA would fail that test (nothing returned).
         IERC7786GatewaySource(gateway).supportsAttribute(bytes4(0));
@@ -82,12 +124,21 @@ abstract contract CrosschainLinked is ERC7786Recipient {
         );
 
         bytes memory chain = InteroperableAddress.formatV1(chainType, chainReference, hex"");
-        if (allowOverride || _links[chain].gateway == address(0)) {
-            _links[chain] = Link(gateway, counterpart);
-            emit LinkRegistered(gateway, counterpart);
-        } else {
-            revert LinkAlreadyRegistered(chain);
+        Link storage current = _links[chain];
+        if (current.gateway != address(0)) {
+            require(allowOverride, LinkAlreadyRegistered(chain));
+            if (gracePeriod == 0) {
+                delete _previousLinks[chain];
+            } else {
+                _previousLinks[chain] = PreviousLink(
+                    current.gateway,
+                    Time.timestamp() + gracePeriod,
+                    current.counterpart
+                );
+            }
         }
+        _links[chain] = Link(gateway, counterpart);
+        emit LinkRegistered(gateway, counterpart);
     }
 
     /**
@@ -135,8 +186,13 @@ abstract contract CrosschainLinked is ERC7786Recipient {
         address instance,
         bytes calldata sender
     ) internal view virtual override returns (bool) {
-        (address gateway, bytes memory router) = getLink(_extractChain(sender));
-        return instance == gateway && sender.equal(router);
+        bytes memory chain = _extractChain(sender);
+
+        (address gateway, bytes memory counterpart) = getLink(chain);
+        if (instance == gateway && sender.equal(counterpart)) return true;
+
+        (address previousGateway, bytes memory previousCounterpart, uint48 expiry) = getPreviousLink(chain);
+        return Time.timestamp() < expiry && instance == previousGateway && sender.equal(previousCounterpart);
     }
 
     function _extractChain(bytes calldata self) private pure returns (bytes memory) {

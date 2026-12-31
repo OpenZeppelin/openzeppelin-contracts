@@ -161,6 +161,87 @@ export function shouldBehaveLikeBridgeERC20({ chainAIsCustodial = false, chainBI
         ]);
       });
 
+      describe('grace period for the previous link', function () {
+        const gracePeriod = 3600n;
+
+        beforeEach(async function () {
+          const [alice, bruce] = this.accounts;
+
+          // Bruce gets tokens on chain B, so he can send them back to chain A
+          await this.tokenA.$_mint(alice, amount);
+          await this.tokenA.connect(alice).approve(this.bridgeA, ethers.MaxUint256);
+          await this.bridgeA.connect(alice).crosschainTransfer(this.helpers.chain.toErc7930(bruce), amount);
+
+          this.newGateway = await this.ethers.deployContract('$ERC7786GatewayMock');
+          this.newCounterpart = this.helpers.chain.toErc7930(this.accounts[0]);
+        });
+
+        it('without grace period, the previous link is rejected immediately', async function () {
+          const [, bruce, chris] = this.accounts;
+
+          await this.bridgeA.$_setLink(this.newGateway, this.newCounterpart, true);
+
+          await expect(this.bridgeA.getPreviousLink(this.helpers.chain.erc7930)).to.eventually.deep.equal([
+            ethers.ZeroAddress,
+            '0x',
+            0n,
+          ]);
+          await expect(this.bridgeB.connect(bruce).crosschainTransfer(this.helpers.chain.toErc7930(chris), amount))
+            .to.be.revertedWithCustomError(this.bridgeA, 'ERC7786RecipientUnauthorizedGateway')
+            .withArgs(this.gateway, this.helpers.chain.toErc7930(this.bridgeB));
+        });
+
+        it('with grace period, the previous link is accepted until expiry', async function () {
+          const [, bruce, chris] = this.accounts;
+
+          await this.bridgeA['$_setLink(address,bytes,bool,uint32)'](
+            this.newGateway,
+            this.newCounterpart,
+            true,
+            gracePeriod,
+          );
+          const expiry = (await this.helpers.time.clock.timestamp()) + gracePeriod;
+
+          await expect(this.bridgeA.getPreviousLink(this.helpers.chain.erc7930)).to.eventually.deep.equal([
+            this.gateway.target,
+            this.helpers.chain.toErc7930(this.bridgeB),
+            expiry,
+          ]);
+
+          // In-flight message from the previous link is still accepted
+          await expect(
+            this.bridgeB.connect(bruce).crosschainTransfer(this.helpers.chain.toErc7930(chris), amount / 2n),
+          ).to.emit(this.bridgeA, 'CrosschainFungibleTransferReceived');
+
+          // After expiry, the previous link is rejected
+          await this.helpers.time.increaseTo.timestamp(expiry);
+          await expect(this.bridgeB.connect(bruce).crosschainTransfer(this.helpers.chain.toErc7930(chris), amount / 2n))
+            .to.be.revertedWithCustomError(this.bridgeA, 'ERC7786RecipientUnauthorizedGateway')
+            .withArgs(this.gateway, this.helpers.chain.toErc7930(this.bridgeB));
+        });
+
+        it('only the last replaced link is kept', async function () {
+          const [, bruce, chris] = this.accounts;
+
+          await this.bridgeA['$_setLink(address,bytes,bool,uint32)'](
+            this.newGateway,
+            this.newCounterpart,
+            true,
+            gracePeriod,
+          );
+          await this.bridgeA['$_setLink(address,bytes,bool,uint32)'](
+            this.newGateway,
+            this.helpers.chain.toErc7930(chris),
+            true,
+            gracePeriod,
+          );
+
+          await expect(this.bridgeB.connect(bruce).crosschainTransfer(this.helpers.chain.toErc7930(chris), amount))
+            .to.be.revertedWithCustomError(this.bridgeA, 'ERC7786RecipientUnauthorizedGateway')
+            .withArgs(this.gateway, this.helpers.chain.toErc7930(this.bridgeB));
+        });
+      });
+
       it('cannot override configuration is "allowOverride" is false', async function () {
         const newGateway = await this.ethers.deployContract('$ERC7786GatewayMock');
         const newCounterpart = this.helpers.chain.toErc7930(this.accounts[0]);
