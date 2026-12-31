@@ -623,6 +623,49 @@ describe('ERC3643', function () {
       });
     });
 
+    describe('with a derived getFrozenTokens that adds a hold', function () {
+      beforeEach(async function () {
+        this.token = await ethers.deployContract('ERC3643HoldMock', [
+          name,
+          symbol,
+          this.registry,
+          this.compliance,
+          this.onchainID,
+          this.owner,
+        ]);
+        await this.token.connect(this.owner).mint(this.holder, initialSupply);
+      });
+
+      it('carries the stored frozen tokens over without the hold', async function () {
+        await this.token.connect(this.owner).freezePartialTokens(this.holder, 30n);
+        await this.token.setHold(this.holder, 10n);
+        await expect(this.token.getFrozenTokens(this.holder)).to.eventually.equal(40n);
+
+        const tx = this.token.connect(this.owner).recoveryAddress(this.holder, this.other, this.holderIdentity);
+        await expect(tx).to.changeTokenBalances(
+          ethers,
+          this.token,
+          [this.holder, this.other],
+          [-initialSupply, initialSupply],
+        );
+        await expect(tx).to.emit(this.token, 'TokensFrozen').withArgs(this.other, 30n);
+
+        await expect(this.token.getFrozenTokens(this.other)).to.eventually.equal(30n);
+        await this.token.setHold(this.holder, 0n);
+        await expect(this.token.getFrozenTokens(this.holder)).to.eventually.equal(0n);
+      });
+
+      it('does not freeze tokens on the new wallet when there is only a hold', async function () {
+        await this.token.setHold(this.holder, 10n);
+
+        await expect(
+          this.token.connect(this.owner).recoveryAddress(this.holder, this.other, this.holderIdentity),
+        ).to.not.emit(this.token, 'TokensFrozen');
+
+        await expect(this.token.getFrozenTokens(this.other)).to.eventually.equal(0n);
+      });
+    });
+
     it('reverts when the new wallet is not verified', async function () {
       await this.registry.setVerified(this.holderIdentity, false);
       await expect(this.token.connect(this.owner).recoveryAddress(this.holder, this.other, this.holderIdentity))

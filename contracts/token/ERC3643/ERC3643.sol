@@ -477,6 +477,12 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
      * A derived contract that overrides {_setAddressFrozen} to store the freeze elsewhere must
      * also override {_recoveryAddress} to move it.
      *
+     * Likewise, the frozen amount that moves is the one stored in this contract. It is read from
+     * storage, not through {getFrozenTokens}. If a derived {getFrozenTokens} also reports tokens
+     * held for another reason (e.g. a lock-up kept elsewhere), those tokens are not written as
+     * frozen on `updated`. Whether they are also held on `updated` is up to that
+     * {getFrozenTokens} override.
+     *
      * A zero `lost` or `updated` reverts in {_forcedTransfer} ({ERC20InvalidSender} /
      * {ERC20InvalidReceiver}), so overrides that keep the balance migration on that path
      * keep the zero-address guard.
@@ -491,7 +497,7 @@ abstract contract ERC3643 is ERC20, Pausable, IERC3643 {
     ) internal virtual returns (bool) {
         IERC3643IdentityRegistry idRegistry = identityRegistry();
         uint256 investorTokens = balanceOf(lost);
-        uint256 frozenTokens = getFrozenTokens(lost);
+        uint256 frozenTokens = _frozenTokens[lost]; // stored amount only, not what a derived getFrozenTokens adds
         bool lostFrozen = _frozen[lost]; // stored freeze only, not what a derived isFrozen adds
 
         idRegistry.registerIdentity(updated, IERC3643Identity(investorOnchainID), idRegistry.investorCountry(lost));
