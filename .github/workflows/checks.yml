@@ -138,13 +138,9 @@ jobs:
         uses: ./.github/actions/setup
       - uses: crytic/slither-action@v0.4.2
 
-  codespell:
+  typos:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Run CodeSpell
-        uses: codespell-project/actions-codespell@v2.4.3
-        with:
-          check_hidden: true
-          check_filenames: true
-          skip: package-lock.json,*.pdf,vendor
+      - name: Check spelling
+        uses: crate-ci/typos@v1
