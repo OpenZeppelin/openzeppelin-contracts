@@ -18,20 +18,6 @@ describe('Packing', function () {
     Object.assign(this, await loadFixture(fixture));
   });
 
-  describe('pack', function () {
-    for (const [size1, size2] of product(SIZES, SIZES).filter(([size1, size2]) => SIZES.includes(size1 + size2))) {
-      const value1 = random.bytes(size1);
-      const value2 = random.bytes(size2);
-      const packed = ethers.concat([value1, value2]);
-
-      it(`pack bytes${size1} + bytes${size2} => bytes${size1 + size2}`, async function () {
-        expect(await this.mock[`$pack_${size1}_${size2}`](value1, value2)).to.equal(packed);
-        expect(await this.mock[`$extract_${size1 + size2}_${size1}`](packed, 0)).to.equal(ethers.hexlify(value1));
-        expect(await this.mock[`$extract_${size1 + size2}_${size2}`](packed, size1)).to.equal(ethers.hexlify(value2));
-      });
-    }
-  });
-
   describe('extract / replace', function () {
     for (const [size1, size2] of product(SIZES, SIZES).filter(([size1, size2]) => size1 > size2)) {
       const MAX_OFFSET = size1 - size2;

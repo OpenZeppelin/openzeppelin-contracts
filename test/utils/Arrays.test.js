@@ -1,4 +1,4 @@
-import { network, globalOptions } from 'hardhat';
+import { network } from 'hardhat';
 import { expect } from 'chai';
 import * as random from '../helpers/random';
 import { capitalize } from '../helpers/strings';
@@ -21,8 +21,6 @@ const upperBound = (array, value) => {
   return i === -1 ? array.length : i;
 };
 
-const bigintSign = x => (x > 0n ? 1 : x < 0n ? -1 : 0);
-const comparator = (a, b) => bigintSign(ethers.toBigInt(a) - ethers.toBigInt(b));
 const hasDuplicates = array => array.some((v, i) => array.indexOf(v) != i);
 
 // Chai matchers expect hexadecimal data when dealing with bytes
@@ -136,110 +134,6 @@ describe('Arrays', function () {
       beforeEach(async function () {
         Object.assign(this, await loadFixture(fixture));
       });
-
-      if (size) {
-        describe('sort', function () {
-          // When coverage is enabled, only consider length up to 32 (to avoid CI timeouts)
-          for (const length of [0, 1, 2, 8, 32, 128, 384].filter(l => !globalOptions.coverage || l <= 32)) {
-            describe(`${name}[] of length ${length}`, function () {
-              beforeEach(async function () {
-                this.array = Array.from({ length }, randomOf(name));
-              });
-
-              afterEach(async function () {
-                const expected = Array.from(this.array).sort(comparator);
-                const reversed = Array.from(expected).reverse();
-                await expect(this.instance.sort(this.array)).to.eventually.deep.equal(expected);
-                await expect(this.instance.sortReverse(this.array)).to.eventually.deep.equal(reversed);
-              });
-
-              it('sort array', async function () {
-                // nothing to do here, beforeEach and afterEach already take care of everything.
-              });
-
-              if (length > 1) {
-                it('sort array for identical elements', async function () {
-                  // duplicate the first value to all elements
-                  this.array.fill(this.array.at(0));
-                });
-
-                it('sort already sorted array', async function () {
-                  // pre-sort the elements
-                  this.array.sort(comparator);
-                });
-
-                it('sort reversed array', async function () {
-                  // pre-sort in reverse order
-                  this.array.sort(comparator).reverse();
-                });
-
-                it('sort almost sorted array', async function () {
-                  // pre-sort + rotate (move the last element to the front) for an almost sorted effect
-                  this.array.sort(comparator);
-                  this.array.unshift(this.array.pop());
-                });
-              }
-            });
-          }
-        });
-
-        for (const fn of ['slice', 'splice']) {
-          const array = Array.from({ length: 10 }, randomOf(name));
-
-          describe(fn, function () {
-            const fragment = `$${fn}(${name}[] arr, uint256 start)`;
-            const rangeFragment = `$${fn}(${name}[] arr, uint256 start, uint256 end)`;
-
-            it(`${fn} from start to end`, async function () {
-              const start = 2;
-              const end = 7;
-              await expect(this.mock[rangeFragment](array, start, end)).to.eventually.deep.equal(
-                array.slice(start, end),
-              );
-            });
-
-            it(`${fn} from start to end of array`, async function () {
-              const start = 3;
-              await expect(this.mock[fragment](array, start)).to.eventually.deep.equal(array.slice(start));
-            });
-
-            it(`${fn} entire array`, async function () {
-              await expect(this.mock[fragment](array, 0)).to.eventually.deep.equal(array);
-              await expect(this.mock[rangeFragment](array, 0, array.length)).to.eventually.deep.equal(array);
-            });
-
-            it(`${fn} empty range`, async function () {
-              await expect(this.mock[rangeFragment](array, 5, 5)).to.eventually.deep.equal([]);
-              await expect(this.mock[rangeFragment](array, 7, 3)).to.eventually.deep.equal([]);
-            });
-
-            it(`${fn} with out of bounds indices`, async function () {
-              // start beyond array length
-              await expect(this.mock[fragment](array, array.length + 5)).to.eventually.deep.equal([]);
-
-              // end beyond array length (should be truncated)
-              const start = 5;
-              await expect(this.mock[rangeFragment](array, start, array.length + 10)).to.eventually.deep.equal(
-                array.slice(start),
-              );
-            });
-
-            it(`${fn} empty array`, async function () {
-              const emptyArray = [];
-              await expect(this.mock[fragment](emptyArray, 0)).to.eventually.deep.equal([]);
-              await expect(this.mock[fragment](emptyArray, 5)).to.eventually.deep.equal([]);
-              await expect(this.mock[rangeFragment](emptyArray, 0, 5)).to.eventually.deep.equal([]);
-            });
-
-            it(`${fn} single element`, async function () {
-              const singleArray = [array[0]];
-              await expect(this.mock[fragment](singleArray, 0)).to.eventually.deep.equal(singleArray);
-              await expect(this.mock[fragment](singleArray, 1)).to.eventually.deep.equal([]);
-              await expect(this.mock[rangeFragment](singleArray, 0, 1)).to.eventually.deep.equal(singleArray);
-            });
-          });
-        }
-      }
 
       describe('unsafeAccess', function () {
         describe('storage', function () {

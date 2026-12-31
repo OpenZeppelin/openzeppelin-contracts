@@ -8,9 +8,103 @@ import {Arrays} from "@openzeppelin/contracts/utils/Arrays.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 contract ArraysTest is Test, SymTest {
-    function testSort(uint256[] memory values) public pure {
+    function testSort(uint256[] memory values) public {
+        uint256[] memory expected = vm.sort(values);
         Arrays.sort(values);
-        _assertSort(values);
+        assertEq(values, expected);
+    }
+
+    function testSortReverse(uint256[] memory values) public {
+        uint256[] memory expected = _reverse(vm.sort(values));
+        Arrays.sort(values, _gt);
+        assertEq(values, expected);
+    }
+
+    function testSortAddress(address[] memory values) public {
+        uint256[] memory expected = vm.sort(_toUint256Array(values));
+        Arrays.sort(values);
+        assertEq(_toUint256Array(values), expected);
+    }
+
+    function testSortAddressReverse(address[] memory values) public {
+        uint256[] memory expected = _reverse(vm.sort(_toUint256Array(values)));
+        Arrays.sort(values, _gtAddress);
+        assertEq(_toUint256Array(values), expected);
+    }
+
+    function testSortBytes32(bytes32[] memory values) public {
+        uint256[] memory expected = vm.sort(_toUint256Array(values));
+        Arrays.sort(values);
+        assertEq(_toUint256Array(values), expected);
+    }
+
+    function testSortBytes32Reverse(bytes32[] memory values) public {
+        uint256[] memory expected = _reverse(vm.sort(_toUint256Array(values)));
+        Arrays.sort(values, _gtBytes32);
+        assertEq(_toUint256Array(values), expected);
+    }
+
+    // The structured shapes below are the worst case for the quicksort pivot
+    // (first element), and fuzz inputs are unlikely to produce them at length.
+    // They mirror the cases the removed Hardhat sort suite used to cover.
+    function testSortStructured() public {
+        for (uint256 shape = 0; shape < 4; ++shape) {
+            uint256[] memory values = _structuredValues(shape);
+            uint256[] memory expected = vm.sort(_copyArray(values));
+            Arrays.sort(values);
+            assertEq(values, expected);
+
+            values = _structuredValues(shape);
+            Arrays.sort(values, _gt);
+            assertEq(values, _reverse(expected));
+        }
+    }
+
+    function testSortStructuredAddress() public {
+        for (uint256 shape = 0; shape < 4; ++shape) {
+            uint256[] memory base = _structuredValues(shape);
+            uint256[] memory expected = vm.sort(_copyArray(base));
+
+            address[] memory values = new address[](base.length);
+            for (uint256 i = 0; i < base.length; ++i) values[i] = address(uint160(base[i]));
+            Arrays.sort(values);
+            assertEq(_toUint256Array(values), expected);
+
+            for (uint256 i = 0; i < base.length; ++i) values[i] = address(uint160(base[i]));
+            Arrays.sort(values, _gtAddress);
+            assertEq(_toUint256Array(values), _reverse(expected));
+        }
+    }
+
+    function testSortStructuredBytes32() public {
+        for (uint256 shape = 0; shape < 4; ++shape) {
+            uint256[] memory base = _structuredValues(shape);
+            uint256[] memory expected = vm.sort(_copyArray(base));
+
+            bytes32[] memory values = new bytes32[](base.length);
+            for (uint256 i = 0; i < base.length; ++i) values[i] = bytes32(base[i]);
+            Arrays.sort(values);
+            assertEq(_toUint256Array(values), expected);
+
+            for (uint256 i = 0; i < base.length; ++i) values[i] = bytes32(base[i]);
+            Arrays.sort(values, _gtBytes32);
+            assertEq(_toUint256Array(values), _reverse(expected));
+        }
+    }
+
+    function _structuredValues(uint256 shape) internal pure returns (uint256[] memory values) {
+        values = new uint256[](384);
+        for (uint256 i = 0; i < values.length; ++i) {
+            if (shape == 0) {
+                values[i] = 42; // identical elements
+            } else if (shape == 1) {
+                values[i] = i + 1; // already sorted
+            } else if (shape == 2) {
+                values[i] = values.length - i; // reversed
+            } else {
+                values[i] = i == 0 ? values.length : i; // almost sorted (sorted, rotated)
+            }
+        }
     }
 
     function symbolicSort() public pure {
@@ -417,6 +511,38 @@ contract ArraysTest is Test, SymTest {
                 mstore(ptr, or(mload(ptr), mask))
             }
         }
+    }
+
+    function _gt(uint256 a, uint256 b) internal pure returns (bool) {
+        return a > b;
+    }
+
+    function _gtAddress(address a, address b) internal pure returns (bool) {
+        return uint160(a) > uint160(b);
+    }
+
+    function _gtBytes32(bytes32 a, bytes32 b) internal pure returns (bool) {
+        return uint256(a) > uint256(b);
+    }
+
+    function _reverse(uint256[] memory values) internal pure returns (uint256[] memory) {
+        uint256[] memory reversed = new uint256[](values.length);
+        for (uint256 i = 0; i < values.length; ++i) {
+            reversed[i] = values[values.length - 1 - i];
+        }
+        return reversed;
+    }
+
+    function _toUint256Array(address[] memory values) internal pure returns (uint256[] memory) {
+        uint256[] memory casted = new uint256[](values.length);
+        for (uint256 i = 0; i < values.length; ++i) casted[i] = uint160(values[i]);
+        return casted;
+    }
+
+    function _toUint256Array(bytes32[] memory values) internal pure returns (uint256[] memory) {
+        uint256[] memory casted = new uint256[](values.length);
+        for (uint256 i = 0; i < values.length; ++i) casted[i] = uint256(values[i]);
+        return casted;
     }
 
     function _copyArray(uint256[] memory values) internal pure returns (uint256[] memory) {

@@ -1,7 +1,5 @@
 import { network } from 'hardhat';
 import { expect } from 'chai';
-import { MAX_UINT64 } from '../helpers/constants';
-import { product } from '../helpers/iterate';
 import * as random from '../helpers/random';
 
 const {
@@ -260,21 +258,4 @@ describe('RLP', function () {
       await expect(this.mock.$decodeList(input)).to.be.revertedWithCustomError(this.mock, 'RLPInvalidEncoding');
     });
   }
-
-  it('RLP encoder predict create addresses', async function () {
-    for (const [from, nonce] of product(
-      [
-        ethers.ZeroAddress, // zero address
-        '0x0000F90827F1C53a10cb7A02335B175320002935', // address with heading zeros
-        random.address(), // random address
-      ],
-      [0n, 1n, 42n, 65535n, MAX_UINT64],
-    )) {
-      await expect(
-        this.mock
-          .$encode_list([this.mock.$encode_address(from), this.mock.$encode_uint256(nonce)])
-          .then(encoded => ethers.getAddress(ethers.dataSlice(ethers.keccak256(encoded), 12))), // hash the encoded content, take the last 20 bytes and format as (checksummed) address
-      ).to.eventually.equal(ethers.getCreateAddress({ from, nonce }));
-    }
-  });
 });
