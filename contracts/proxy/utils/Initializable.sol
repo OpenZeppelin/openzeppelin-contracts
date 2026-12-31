@@ -126,6 +126,7 @@ abstract contract Initializable {
         }
         _;
         if (isTopLevelCall) {
+            $._initialized = 1;
             $._initializing = false;
             emit Initialized(1);
         }
@@ -198,6 +199,7 @@ abstract contract Initializable {
         }
         if ($._initialized != type(uint64).max) {
             $._initialized = type(uint64).max;
+            $._initializing = false;
             emit Initialized(type(uint64).max);
         }
     }
