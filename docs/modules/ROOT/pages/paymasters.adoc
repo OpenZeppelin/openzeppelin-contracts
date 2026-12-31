@@ -195,12 +195,18 @@ contract PaymasterUSDCChainlink is PaymasterERC20, Ownable {
         AggregatorV3Interface(0x694AA1769357215DE4FAC081bf1f309aDC325306);
 
     // See https://sepolia.etherscan.io/token/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238
-    IERC20 private constant USDC =
-        IERC20(0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238);
+    IERC20Metadata private constant USDC =
+        IERC20Metadata(0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238);
 
     constructor(address initialOwner) Ownable(initialOwner) {}
 
-    function _authorizeWithdraw() internal virtual override onlyOwner {}
+    function withdraw(address payable to, uint256 value) public virtual onlyOwner {
+        _withdraw(to, value);
+    }
+
+    function withdrawTokens(IERC20 token, address recipient, uint256 amount) public virtual onlyOwner {
+        _withdrawTokens(token, recipient, amount);
+    }
 
     function liveness() public view virtual returns (uint256) {
         return 15 minutes; // Tolerate stale data
@@ -269,6 +275,9 @@ function _fetchOracleDetails(
 {
     (uint256 ETHUSDValidationData, uint256 ETHUSD) = _fetchPrice(ETH_USD_ORACLE);
     (uint256 USDCUSDValidationData, uint256 USDCUSD) = _fetchPrice(USDC_USD_ORACLE);
+
+    // `_fetchPrice` returns 0 for an invalid price. Fail validation instead of dividing by zero.
+    if (USDCUSD == 0) return (ERC4337Utils.SIG_VALIDATION_FAILED, 0);
 
     // USDC_units / eth = (ETH/USD) / (USDC/USD) * 10 ** USDC_decimals
     return (
