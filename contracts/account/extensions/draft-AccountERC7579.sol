@@ -296,7 +296,7 @@ abstract contract AccountERC7579 is Account, IERC1271, IERC7579Execution, IERC75
      * Requirements:
      *
      * * Module must be already installed. Reverts with {ERC7579Utils-ERC7579UninstalledModule} otherwise.
-     * * The module's own {IERC7579Module-onUninstall} function must succeed.
+     * * The module's own {IERC7579Module-onUninstall} function must succeed. It is not called if the module has no code.
      *
      * NOTE: The module's {IERC7579Module-onUninstall} callback is invoked without catching reverts, so a buggy or
      * malicious module can block its own uninstallation by reverting. A forced uninstallation that bypasses this
@@ -320,7 +320,8 @@ abstract contract AccountERC7579 is Account, IERC1271, IERC7579Execution, IERC75
             delete _fallbacks[selector];
         }
 
-        IERC7579Module(module).onUninstall(deInitData);
+        // A module can lose its code, for example by removing its EIP-7702 delegation
+        if (module.code.length > 0) IERC7579Module(module).onUninstall(deInitData);
         emit ModuleUninstalled(moduleTypeId, module);
     }
 

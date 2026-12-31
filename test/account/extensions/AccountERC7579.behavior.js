@@ -257,6 +257,23 @@ export function shouldBehaveLikeAccountERC7579({ withHooks = false } = {}) {
             .to.be.revertedWithCustomError(this.mock, 'ERC7579UninstalledModule')
             .withArgs(moduleTypeId, instance);
         });
+
+        if (moduleTypeId != MODULE_TYPE_HOOK) {
+          it(`should uninstall a module of type ${moduleTypeId} that has no code (removed delegation)`, async function () {
+            const instance = this.modules[moduleTypeId];
+
+            await this.mock.$_installModule(moduleTypeId, instance, fullData);
+
+            // Delete the code of the module to simulate a removed delegation
+            await this.networkHelpers.setCode(instance.target, '0x');
+
+            await expect(this.mockFromEntrypoint.uninstallModule(moduleTypeId, instance, fullData))
+              .to.emit(this.mock, 'ModuleUninstalled')
+              .withArgs(moduleTypeId, instance);
+
+            await expect(this.mock.isModuleInstalled(moduleTypeId, instance, fullData)).to.eventually.equal(false);
+          });
+        }
       }
 
       it('should revert when uninstalling a fallback module with an initData that is not long enough to encode a function selector', async function () {
