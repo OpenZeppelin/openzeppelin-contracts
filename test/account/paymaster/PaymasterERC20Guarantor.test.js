@@ -418,7 +418,7 @@ describe('PaymasterERC20Guarantor', function () {
           ethers.ZeroHash,
           this.token,
           ethers.WeiPerEther,
-          this.account,
+          this.guarantor,
           0n,
         ),
       )
@@ -448,7 +448,7 @@ describe('PaymasterERC20Guarantor', function () {
           ethers.ZeroHash,
           this.token,
           ethers.WeiPerEther,
-          this.account,
+          this.guarantor,
           1000n,
         ),
       )
@@ -471,10 +471,13 @@ describe('PaymasterERC20Guarantor', function () {
         .then(op => this.paymasterSignUserOp(op))
         .then(op => this.signUserOp(op));
 
-      await expect(this.paymaster.$_postOpGasBudget(guaranteed.packed)).to.eventually.equal(
+      await expect(this.paymaster.$_fetchPrefunder(guaranteed.packed)).to.eventually.equal(this.guarantor);
+      await expect(this.paymaster.$_fetchPrefunder(plain.packed)).to.eventually.equal(this.account);
+
+      await expect(this.paymaster.$_postOpGasBudget(guaranteed.packed, this.guarantor)).to.eventually.equal(
         postOpCost + guaranteedPostOpCost,
       );
-      await expect(this.paymaster.$_postOpGasBudget(plain.packed)).to.eventually.equal(postOpCost);
+      await expect(this.paymaster.$_postOpGasBudget(plain.packed, this.account)).to.eventually.equal(postOpCost);
     });
 
     it('treats a sender guaranteeing itself as not guaranteed', async function () {
@@ -486,7 +489,7 @@ describe('PaymasterERC20Guarantor', function () {
         .createUserOp({ ...this.userOp, sender: this.guarantor, paymasterPostOpGasLimit: 30_000n })
         .then(op => this.paymasterSignUserOp(op, { guarantor: this.guarantor }));
 
-      await expect(this.paymaster.$_postOpGasBudget(signedUserOp.packed)).to.eventually.equal(
+      await expect(this.paymaster.$_postOpGasBudget(signedUserOp.packed, this.guarantor)).to.eventually.equal(
         await this.paymaster.$_postOpCost(),
       );
 
@@ -518,6 +521,7 @@ describe('PaymasterERC20Guarantor', function () {
           .then(op => this.paymasterSignUserOp(op, { guarantor: this.guarantor }))
           .then(op => this.signUserOp(op))
           .then(op => op.packed),
+        this.guarantor,
       );
 
       for (const [paymasterPostOpGasLimit, expectedPenaltyGas] of [
@@ -564,6 +568,7 @@ describe('PaymasterERC20Guarantor', function () {
       await this.token.$_mint(this.guarantor, value);
       await this.token.$_approve(this.guarantor, this.paymaster, ethers.MaxUint256);
       await this.token.$_mint(this.paymaster, value); // fund the refund leg
+      await this.token.$_mint(this.other, 1n); // the refund doesn't create a balance slot
 
       const prefundContext = ethers.solidityPacked(['bytes', 'address'], [random.bytes(), this.guarantor.address]);
 
@@ -676,6 +681,7 @@ describe('PaymasterERC20Guarantor', function () {
       const inputActual = 40n;
       const effectiveActual = inputActual - 1n; // reducing helper subtracts 1
       await this.token.$_mint(this.reducingPaymaster, prefundAmount);
+      await this.token.$_mint(this.other, 1n); // the refund doesn't create a balance slot
 
       // prefunder == userOpSender in the context tail → the non-guaranteed branch runs.
       const prefundContext = ethers.solidityPacked(['address'], [this.other.address]);
@@ -700,7 +706,7 @@ describe('PaymasterERC20Guarantor', function () {
       // The base refunded `prefundAmount - effectiveActual`. Paymaster keeps only the effective
       // amount; if the return value had reported the pre-reduction 40, the recorded charge would
       // not match the token balance change.
-      await expect(this.token.balanceOf(this.other)).to.eventually.equal(prefundAmount - effectiveActual);
+      await expect(this.token.balanceOf(this.other)).to.eventually.equal(1n + prefundAmount - effectiveActual);
       await expect(this.token.balanceOf(this.reducingPaymaster)).to.eventually.equal(effectiveActual);
     });
   });

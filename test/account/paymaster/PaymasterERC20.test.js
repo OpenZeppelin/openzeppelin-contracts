@@ -403,9 +403,36 @@ describe('PaymasterERC20', function () {
         .then(op => this.paymasterSignUserOp(op))
         .then(op => this.signUserOp(op));
 
-      await expect(this.paymaster.$_postOpGasBudget(signedUserOp.packed)).to.eventually.equal(
+      await expect(this.paymaster.$_postOpGasBudget(signedUserOp.packed, this.account)).to.eventually.equal(
         await this.paymaster.$_postOpCost(),
       );
+    });
+
+    it('_refund bills the creation of the prefunder balance slot', async function () {
+      await this.token.$_mint(this.paymaster, value);
+
+      const refund = prefunder =>
+        this.paymaster.$_refund(this.token, ethers.WeiPerEther, 30_000n, 1n, prefunder, 1_000_000n, '0x');
+
+      // `other` has no tokens: the refund creates its balance slot, which costs at least 20_000 gas.
+      const tx = await refund(this.other);
+      const refunded = await this.token.balanceOf(this.other);
+      expect(refunded).to.be.lessThan(1_000_000n - 30_000n - 20_000n);
+      await expect(tx)
+        .to.emit(this.paymaster, 'return$_refund')
+        .withArgs(true, 1_000_000n - refunded);
+
+      // `other` now has tokens: only the requested amount is billed.
+      await expect(refund(this.other)).to.changeTokenBalance(ethers, this.token, this.other, 1_000_000n - 30_000n);
+    });
+
+    it('_refund never bills more than the prefund', async function () {
+      await this.token.$_mint(this.paymaster, value);
+
+      // The slot creation is worth more than the 10 units left to refund: only the first unit is sent.
+      await expect(
+        this.paymaster.$_refund(this.token, ethers.WeiPerEther, 30_000n, 1n, this.other, 30_010n, '0x'),
+      ).to.changeTokenBalance(ethers, this.token, this.other, 1n);
     });
 
     it('_erc20Cost returns max uint256 without reverting when muldiv overflows', async function () {
