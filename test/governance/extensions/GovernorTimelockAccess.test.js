@@ -998,6 +998,8 @@ describe('GovernorTimelockAccess', function () {
           ]) {
             it(`schedules ${fn} with the execution delay of the role admin`, async function () {
               const executionDelay = time.duration.hours(1n);
+              // also grant ADMIN_ROLE with no delay to ensure that `ROLE_ADMIN` delay is still adhered to
+              await this.manager.connect(this.admin).grantRole(ADMIN_ROLE, this.mock, 0n);
               await this.manager.connect(this.admin).grantRole(ROLE_ADMIN, this.mock, executionDelay);
 
               await expect(this.executeManagerCall(fn, args(this), [executionDelay, [true], [true]])).to.emit(
