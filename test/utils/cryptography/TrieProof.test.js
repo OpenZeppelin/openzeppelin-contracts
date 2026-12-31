@@ -491,6 +491,29 @@ describe('TrieProof', function () {
         ProofError.INVALID_PROOF,
       ]);
     });
+
+    // Branch
+    //   -inlined-> Leaf('0', '0x01')
+    //   -inlined-> Leaf('0', '0x02')
+    //   -empty-> (0x80)
+    it('fails to process proof reaching an empty branch child', async function () {
+      const tree = new MerklePatriciaTrie({ useKeyHashing: false });
+      await tree.put(ethers.getBytes('0x00'), ethers.getBytes('0x01'));
+      await tree.put(ethers.getBytes('0x10'), ethers.getBytes('0x02'));
+
+      const root = ethers.hexlify(tree.root());
+      const key = '0x20'; // first nibble selects the empty child slot 2 of the root branch
+      const proof = await createMerkleProof(tree, ethers.getBytes(key));
+      expect(proof.length).to.equal(1); // root branch node
+
+      for (const p of [proof, [...proof, '0x80']]) {
+        await expect(this.mock.$verify('0x', root, key, p)).to.eventually.be.false;
+        await expect(this.mock.$traverse(root, key, p))
+          .to.revertedWithCustomError(this.mock, 'TrieProofTraversalError')
+          .withArgs(ProofError.INVALID_PROOF);
+        await expect(this.mock.$tryTraverse(root, key, p)).to.eventually.deep.equal(['0x', ProofError.INVALID_PROOF]);
+      }
+    });
   });
 
   // Unit tests from https://github.com/ethereum-optimism/optimism/blob/ef970556e668b271a152124023a8d6bb5159bacf/packages/contracts-bedrock/test/libraries/trie/MerkleTrie.t.sol

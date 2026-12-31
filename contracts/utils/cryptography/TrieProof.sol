@@ -141,9 +141,10 @@ library TrieProof {
                         (currentNodeId, currentNodeIdLength) = _getNodeId(childNode);
                         keyIndex += 1;
 
-                        if (currentNodeIdLength == 32 || _match(childNode, proof, i + 1)) {
-                            break;
-                        }
+                        if (currentNodeIdLength == 32) break;
+                        // Inline children must be RLP lists. An empty child (`0x80`) means the key is not in the trie.
+                        if (!_isList(childNode)) return (_emptyBytesMemory(), ProofError.INVALID_PROOF);
+                        if (_match(childNode, proof, i + 1)) break;
                         decoded = childNode.readList();
                     }
                 } else if (decoded.length == LEAF_OR_EXTENSION_NODE_LENGTH) {
@@ -177,9 +178,10 @@ library TrieProof {
                         (currentNodeId, currentNodeIdLength) = _getNodeId(childNode);
                         keyIndex += pathRemainderLength;
 
-                        if (currentNodeIdLength == 32 || _match(childNode, proof_, i + 1)) {
-                            break;
-                        }
+                        if (currentNodeIdLength == 32) break;
+                        // Inline children must be RLP lists.
+                        if (!_isList(childNode)) return (_emptyBytesMemory(), ProofError.INVALID_PROOF);
+                        if (_match(childNode, proof_, i + 1)) break;
                         decoded = childNode.readList();
                     } else if (prefix <= uint8(Prefix.LEAF_ODD)) {
                         // Eq to: prefix == LEAF_EVEN || prefix == LEAF_ODD
@@ -248,6 +250,11 @@ library TrieProof {
         assembly ("memory-safe") {
             result := 0x60 // mload(0x60) is always 0
         }
+    }
+
+    /// @dev Returns whether the RLP item `node` is a list. `node` must not be empty (see {_getNodeId}).
+    function _isList(Memory.Slice node) private pure returns (bool) {
+        return uint8(bytes1(node.load(0))) >= 0xc0;
     }
 
     function _match(Memory.Slice slice, bytes[] memory array, uint256 index) private pure returns (bool) {
