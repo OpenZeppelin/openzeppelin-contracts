@@ -1,4 +1,5 @@
 import { network } from 'hardhat';
+import { expect } from 'chai';
 import { getDomain } from '../../helpers/eip712';
 import { ERC4337Helper } from '../../helpers/erc4337';
 import { PackedUserOperation } from '../../helpers/eip712-types';
@@ -9,8 +10,11 @@ import { shouldBehaveLikeERC1271 } from '../../utils/cryptography/ERC1271.behavi
 const connection = await network.create();
 const {
   ethers,
-  networkHelpers: { loadFixture },
+  networkHelpers: { loadFixture, setCode },
 } = connection;
+
+// Runtime code that returns the first `size` bytes of `word`, regardless of the calldata.
+const returns = (word, size) => ethers.concat(['0x7f', word, '0x5f5260', ethers.toBeHex(size, 1), '0x5ff3']);
 
 async function fixture() {
   // EOAs and environment
@@ -60,4 +64,44 @@ describe('AccountERC7579', function () {
   shouldBehaveLikeAccountCore();
   shouldBehaveLikeAccountERC7579();
   shouldBehaveLikeERC1271();
+
+  describe('isValidSignature validator response', function () {
+    const MAGIC_VALUE = '0x1626ba7e';
+    const INVALID = '0xffffffff';
+
+    beforeEach(async function () {
+      await this.mock.deploy();
+    });
+
+    for (const { title, code, expected } of [
+      {
+        title: 'forwards the magic value',
+        code: returns(ethers.zeroPadBytes(MAGIC_VALUE, 32), 32),
+        expected: MAGIC_VALUE,
+      },
+      {
+        title: 'forwards any other value',
+        code: returns(ethers.zeroPadBytes('0x12345678', 32), 32),
+        expected: '0x12345678',
+      },
+      { title: 'rejects a revert', code: '0x5f5ffd', expected: INVALID },
+      { title: 'rejects a validator without code', code: '0x', expected: INVALID },
+      { title: 'rejects empty data', code: '0x00', expected: INVALID },
+      {
+        title: 'rejects data shorter than 32 bytes',
+        code: returns(ethers.zeroPadBytes(MAGIC_VALUE, 32), 31),
+        expected: INVALID,
+      },
+      {
+        title: 'rejects a magic value with dirty lower bits',
+        code: returns(ethers.concat([MAGIC_VALUE, ethers.toBeHex(1, 28)]), 32),
+        expected: INVALID,
+      },
+    ]) {
+      it(title, async function () {
+        await setCode(this.validator.target, code);
+        await expect(this.mock.isValidSignature(ethers.ZeroHash, this.validator.target)).to.eventually.equal(expected);
+      });
+    }
+  });
 });
