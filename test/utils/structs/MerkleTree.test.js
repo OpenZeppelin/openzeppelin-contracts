@@ -132,6 +132,24 @@ describe('MerkleTree', function () {
         .withArgs(1, 0);
     });
 
+    for (const { leafCount, leafIndex, index } of [
+      { leafCount: 16, leafIndex: 0, index: 15 },
+      { leafCount: 12, leafIndex: 8, index: 11 },
+    ])
+      it(`replacing a leaf using a proof that does not match the index reverts (leaf #${leafIndex + 1} at index ${index}, ${leafCount} leaves)`, async function () {
+        const leaves = Array.from({ length: leafCount }, random.bytes32);
+        const tree = makeTree(leaves);
+
+        for (const i in leaves) {
+          await this.mock.push(tree.leafHash(tree.at(i)));
+        }
+
+        // valid proof for `leafIndex`, used with `index`: would otherwise leave a stale node in `sides`
+        await expect(
+          this.mock.update(index, tree.leafHash(tree.at(leafIndex)), random.bytes32(), tree.getProof(leafIndex)),
+        ).to.be.revertedWithCustomError(this.mock, 'MerkleTreeUpdateInvalidProof');
+      });
+
     it('replacing a leaf using an invalid proof reverts', async function () {
       const leafCount = 4;
       const leafIndex = 2;
