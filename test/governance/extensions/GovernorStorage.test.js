@@ -125,7 +125,53 @@ describe('GovernorStorage', function () {
         );
       });
 
-      describe('proposal indexing', function () {
+      describe('propose', function () {
+        it('reverts when proposing with no actions', async function () {
+          this.helper.setProposal([], '<proposal description>');
+
+          await expect(this.helper.propose())
+            .to.be.revertedWithCustomError(this.mock, 'GovernorInvalidProposalLength')
+            .withArgs(0n, 0n, 0n);
+
+          expect(await this.mock.proposalCount(), 'a reverted proposal must not be stored').to.equal(0n);
+        });
+
+        it('reverts when proposing with mismatched array lengths (no targets)', async function () {
+          this.helper.setProposal(
+            {
+              targets: [],
+              values: [0n],
+              data: [this.receiver.interface.encodeFunctionData('mockFunction')],
+            },
+            '<proposal description>',
+          );
+
+          await expect(this.helper.propose())
+            .to.be.revertedWithCustomError(this.mock, 'GovernorInvalidProposalLength')
+            .withArgs(0n, 1n, 1n);
+
+          expect(await this.mock.proposalCount(), 'a reverted proposal must not be stored').to.equal(0n);
+        });
+
+        it('reverts when proposing with mismatched array lengths (no values)', async function () {
+          this.helper.setProposal(
+            {
+              targets: [this.receiver.target],
+              values: [],
+              data: [this.receiver.interface.encodeFunctionData('mockFunction')],
+            },
+            '<proposal description>',
+          );
+
+          await expect(this.helper.propose())
+            .to.be.revertedWithCustomError(this.mock, 'GovernorInvalidProposalLength')
+            .withArgs(1n, 1n, 0n);
+
+          expect(await this.mock.proposalCount(), 'a reverted proposal must not be stored').to.equal(0n);
+        });
+      });
+
+      describe('proposalDetailsAt', function () {
         it('reports zero proposals and reverts lookups before any proposal exists', async function () {
           expect(await this.mock.proposalCount(), 'no proposal should be stored yet').to.equal(0n);
 
@@ -156,9 +202,7 @@ describe('GovernorStorage', function () {
             this.proposal.descriptionHash,
           ]);
         });
-      });
 
-      describe('multiple proposals', function () {
         it('indexes two distinct proposals independently', async function () {
           // First proposal: configured in `beforeEach`. Capture its details
           // before reusing the helper for the second proposal.
@@ -211,52 +255,6 @@ describe('GovernorStorage', function () {
             this.proposal.descriptionHash,
           ]);
         });
-      });
-
-      describe('invalid proposal data', function () {
-        it('reverts when proposing with no actions', async function () {
-          this.helper.setProposal([], '<proposal description>');
-
-          await expect(this.helper.propose())
-            .to.be.revertedWithCustomError(this.mock, 'GovernorInvalidProposalLength')
-            .withArgs(0n, 0n, 0n);
-
-          expect(await this.mock.proposalCount(), 'a reverted proposal must not be stored').to.equal(0n);
-        });
-
-        it('reverts when proposing with mismatched array lengths (no targets)', async function () {
-          this.helper.setProposal(
-            {
-              targets: [],
-              values: [0n],
-              data: [this.receiver.interface.encodeFunctionData('mockFunction')],
-            },
-            '<proposal description>',
-          );
-
-          await expect(this.helper.propose())
-            .to.be.revertedWithCustomError(this.mock, 'GovernorInvalidProposalLength')
-            .withArgs(0n, 1n, 1n);
-
-          expect(await this.mock.proposalCount(), 'a reverted proposal must not be stored').to.equal(0n);
-        });
-
-        it('reverts when proposing with mismatched array lengths (no values)', async function () {
-          this.helper.setProposal(
-            {
-              targets: [this.receiver.target],
-              values: [],
-              data: [this.receiver.interface.encodeFunctionData('mockFunction')],
-            },
-            '<proposal description>',
-          );
-
-          await expect(this.helper.propose())
-            .to.be.revertedWithCustomError(this.mock, 'GovernorInvalidProposalLength')
-            .withArgs(1n, 1n, 0n);
-
-          expect(await this.mock.proposalCount(), 'a reverted proposal must not be stored').to.equal(0n);
-        });
 
         it('reverts when reading an index equal to the proposal count', async function () {
           await this.helper.propose();
@@ -277,7 +275,7 @@ describe('GovernorStorage', function () {
         });
       });
 
-      describe('state transitions under error conditions', function () {
+      describe('queue', function () {
         it('reverts when queueing a pending proposal', async function () {
           await this.helper.propose();
 
@@ -310,6 +308,29 @@ describe('GovernorStorage', function () {
             );
         });
 
+        it('reverts when queueing an already queued proposal', async function () {
+          await this.helper.propose();
+          await voteToSucceeded(this);
+          await queueById(this);
+
+          // Queueing requires the Succeeded state; after queueing the proposal is Queued.
+          await expect(this.mock.queue(this.proposal.id))
+            .to.be.revertedWithCustomError(this.mock, 'GovernorUnexpectedProposalState')
+            .withArgs(
+              this.proposal.id,
+              ProposalState.Queued,
+              GovernorHelper.proposalStatesToBitMap([ProposalState.Succeeded]),
+            );
+        });
+
+        it('reverts when queueing a nonexistent proposal', async function () {
+          await expect(this.mock.queue(this.proposal.id))
+            .to.be.revertedWithCustomError(this.mock, 'GovernorNonexistentProposal')
+            .withArgs(this.proposal.id);
+        });
+      });
+
+      describe('execute', function () {
         it('reverts when executing a succeeded proposal before it is queued', async function () {
           await this.helper.propose();
           await voteToSucceeded(this);
@@ -324,19 +345,41 @@ describe('GovernorStorage', function () {
             );
         });
 
-        it('reverts when queueing an already queued proposal', async function () {
+        it('queues and executes a succeeded proposal by id', async function () {
           await this.helper.propose();
           await voteToSucceeded(this);
-          await queueById(this);
 
-          // Queueing requires the Succeeded state; after queueing the proposal is Queued.
           await expect(this.mock.queue(this.proposal.id))
-            .to.be.revertedWithCustomError(this.mock, 'GovernorUnexpectedProposalState')
-            .withArgs(
-              this.proposal.id,
-              ProposalState.Queued,
-              GovernorHelper.proposalStatesToBitMap([ProposalState.Succeeded]),
-            );
+            .to.emit(this.mock, 'ProposalQueued')
+            .withArgs(this.proposal.id, anyValue)
+            .to.emit(this.timelock, 'CallScheduled')
+            .withArgs(this.proposal.timelockid, ...Array(6).fill(anyValue))
+            .to.emit(this.timelock, 'CallSalt')
+            .withArgs(this.proposal.timelockid, anyValue);
+
+          await this.helper.waitForEta();
+
+          await expect(this.mock.execute(this.proposal.id))
+            .to.emit(this.mock, 'ProposalExecuted')
+            .withArgs(this.proposal.id)
+            .to.emit(this.timelock, 'CallExecuted')
+            .withArgs(this.proposal.timelockid, ...Array(4).fill(anyValue))
+            .to.emit(this.receiver, 'MockFunctionCalled');
+        });
+
+        it('reverts when executing a nonexistent proposal', async function () {
+          await expect(this.mock.execute(this.proposal.id))
+            .to.be.revertedWithCustomError(this.mock, 'GovernorNonexistentProposal')
+            .withArgs(this.proposal.id);
+        });
+      });
+
+      describe('cancel', function () {
+        it('cancels a pending proposal by id', async function () {
+          await this.helper.connect(this.proposer).propose();
+          await expect(this.mock.connect(this.proposer).cancel(this.proposal.id))
+            .to.emit(this.mock, 'ProposalCanceled')
+            .withArgs(this.proposal.id);
         });
 
         it('reverts when cancelling an executed proposal', async function () {
@@ -353,49 +396,6 @@ describe('GovernorStorage', function () {
           await expect(this.mock.connect(this.proposer).cancel(this.proposal.id))
             .to.be.revertedWithCustomError(this.mock, 'GovernorUnableToCancel')
             .withArgs(this.proposal.id, this.proposer);
-        });
-      });
-
-      it('queues and executes a succeeded proposal by id', async function () {
-        await this.helper.propose();
-        await voteToSucceeded(this);
-
-        await expect(this.mock.queue(this.proposal.id))
-          .to.emit(this.mock, 'ProposalQueued')
-          .withArgs(this.proposal.id, anyValue)
-          .to.emit(this.timelock, 'CallScheduled')
-          .withArgs(this.proposal.timelockid, ...Array(6).fill(anyValue))
-          .to.emit(this.timelock, 'CallSalt')
-          .withArgs(this.proposal.timelockid, anyValue);
-
-        await this.helper.waitForEta();
-
-        await expect(this.mock.execute(this.proposal.id))
-          .to.emit(this.mock, 'ProposalExecuted')
-          .withArgs(this.proposal.id)
-          .to.emit(this.timelock, 'CallExecuted')
-          .withArgs(this.proposal.timelockid, ...Array(4).fill(anyValue))
-          .to.emit(this.receiver, 'MockFunctionCalled');
-      });
-
-      it('cancels a pending proposal by id', async function () {
-        await this.helper.connect(this.proposer).propose();
-        await expect(this.mock.connect(this.proposer).cancel(this.proposal.id))
-          .to.emit(this.mock, 'ProposalCanceled')
-          .withArgs(this.proposal.id);
-      });
-
-      describe('with a nonexistent proposal id', function () {
-        it('reverts when queueing a nonexistent proposal', async function () {
-          await expect(this.mock.queue(this.proposal.id))
-            .to.be.revertedWithCustomError(this.mock, 'GovernorNonexistentProposal')
-            .withArgs(this.proposal.id);
-        });
-
-        it('reverts when executing a nonexistent proposal', async function () {
-          await expect(this.mock.execute(this.proposal.id))
-            .to.be.revertedWithCustomError(this.mock, 'GovernorNonexistentProposal')
-            .withArgs(this.proposal.id);
         });
 
         it('reverts when cancelling a nonexistent proposal', async function () {
