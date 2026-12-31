@@ -609,6 +609,9 @@ contract AccessManager is Context, Multicall, IAccessManager {
      * - bool restricted: does this data match a restricted operation
      * - uint64: which role is this operation restricted to
      * - uint32: minimum delay to enforce for that operation (max between operation's delay and admin's execution delay)
+     *
+     * NOTE: These restrictions, and the way {_canCallSelf} applies them, are duplicated in the private
+     * `_canCallManager` function of {GovernorTimelockAccess}. Keep both in sync when changing them.
      */
     function _getAdminRestrictions(
         bytes calldata data

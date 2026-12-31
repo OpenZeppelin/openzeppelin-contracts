@@ -880,6 +880,175 @@ describe('GovernorTimelockAccess', function () {
         });
       });
 
+      describe('manager target calls', function () {
+        const ADMIN_ROLE = 0n;
+        const ROLE = 1n;
+        const ROLE_ADMIN = 2n;
+        const adminDelay = time.duration.days(2n);
+
+        beforeEach(async function () {
+          await this.manager.connect(this.admin).setTargetAdminDelay(this.receiver, adminDelay);
+          // admin delay updates are subject to the manager's minimum setback
+          await time.increaseBy.timestamp((await this.manager.minSetback()) + 1n);
+
+          // Proposes a call from the governor to the manager and returns its execution plan
+          this.proposeManagerCall = async (fn, args) => {
+            const { id } = await this.helper.setProposal(
+              [{ target: this.manager.target, data: this.manager.interface.encodeFunctionData(fn, args) }],
+              'descr',
+            );
+            await this.helper.propose();
+            return this.mock.proposalExecutionPlan(id);
+          };
+
+          // Proposes a call from the governor to the manager, checks its execution plan, passes it, queues it if the
+          // plan has a delay, and executes it
+          this.executeManagerCall = async (fn, args, plan) => {
+            await expect(this.proposeManagerCall(fn, args)).to.eventually.deep.equal(plan);
+            await this.helper.waitForSnapshot();
+            await this.helper.connect(this.voter1).vote({ support: VoteType.For });
+            await this.helper.waitForDeadline();
+            if (plan[0] > 0n) {
+              await this.helper.queue();
+              await this.helper.waitForEta();
+            }
+            return this.helper.execute();
+          };
+        });
+
+        // functions restricted to ADMIN_ROLE with no delay beside the governor's execution delay
+        for (const { fn, args } of [
+          { fn: 'labelRole', args: () => [ROLE, 'role'] },
+          { fn: 'setRoleAdmin', args: () => [ROLE, ROLE_ADMIN] },
+          { fn: 'setRoleGuardian', args: () => [ROLE, ROLE_ADMIN] },
+          { fn: 'setGrantDelay', args: () => [ROLE, time.duration.hours(1n)] },
+          { fn: 'setTargetAdminDelay', args: ({ receiver }) => [receiver.target, time.duration.days(1n)] },
+        ]) {
+          it(`schedules ${fn} with the execution delay, ignoring its function role`, async function () {
+            const executionDelay = time.duration.hours(1n);
+            await this.manager.connect(this.admin).grantRole(ADMIN_ROLE, this.mock, executionDelay);
+            await this.manager.connect(this.admin).grantRole(ROLE, this.mock, 0n);
+            // restricted to ADMIN_ROLE regardless of the function role configured for it
+            await this.manager
+              .connect(this.admin)
+              .setTargetFunctionRole(this.manager, [this.manager.interface.getFunction(fn).selector], ROLE);
+
+            await expect(this.executeManagerCall(fn, args(this), [executionDelay, [true], [true]])).to.emit(
+              this.manager,
+              'OperationExecuted',
+            );
+          });
+        }
+
+        // functions restricted to ADMIN_ROLE with the admin delay of the target in their first argument
+        for (const { fn, args, executionDelay = 0n } of [
+          // the new authority only needs to be a contract
+          { fn: 'updateAuthority', args: ({ receiver, manager }) => [receiver.target, manager.target] },
+          { fn: 'setTargetClosed', args: ({ receiver }) => [receiver.target, true] },
+          { fn: 'setTargetFunctionRole', args: ({ receiver }) => [receiver.target, ['0x12345678'], ROLE] },
+          {
+            fn: 'setTargetClosed',
+            args: ({ receiver }) => [receiver.target, true],
+            executionDelay: time.duration.hours(1n),
+          },
+          {
+            fn: 'setTargetClosed',
+            args: ({ receiver }) => [receiver.target, true],
+            executionDelay: time.duration.days(3n),
+          },
+        ]) {
+          it(`schedules ${fn} with the target admin delay (execution delay ${executionDelay})`, async function () {
+            await this.manager.connect(this.admin).grantRole(ADMIN_ROLE, this.mock, executionDelay);
+
+            await expect(
+              this.executeManagerCall(fn, args(this), [max(adminDelay, executionDelay), [true], [true]]),
+            ).to.emit(this.manager, 'OperationExecuted');
+          });
+        }
+
+        it('does not schedule a call on a target without admin delay', async function () {
+          await this.manager.connect(this.admin).grantRole(ADMIN_ROLE, this.mock, 0n);
+
+          await expect(this.executeManagerCall('setTargetClosed', [this.other.address, true], [0n, [true], [false]]))
+            .to.emit(this.manager, 'TargetClosed')
+            .withArgs(this.other, true);
+        });
+
+        it('applies the restrictions of admin functions while the manager is closed', async function () {
+          await this.manager.connect(this.admin).grantRole(ADMIN_ROLE, this.mock, 0n);
+          await this.manager.connect(this.admin).setTargetClosed(this.manager, true);
+
+          await expect(
+            this.executeManagerCall('setTargetClosed', [this.receiver.target, true], [adminDelay, [true], [true]]),
+          )
+            .to.emit(this.manager, 'TargetClosed')
+            .withArgs(this.receiver, true);
+        });
+
+        describe('functions restricted to the role admin', function () {
+          beforeEach(async function () {
+            // grant before changing the role admin, which the admin account is not
+            await this.manager.connect(this.admin).grantRole(ROLE, this.other, 0n);
+            await this.manager.connect(this.admin).setRoleAdmin(ROLE, ROLE_ADMIN);
+          });
+
+          for (const { fn, args } of [
+            { fn: 'grantRole', args: ({ other }) => [ROLE, other.address, 0n] },
+            { fn: 'revokeRole', args: ({ other }) => [ROLE, other.address] },
+          ]) {
+            it(`schedules ${fn} with the execution delay of the role admin`, async function () {
+              const executionDelay = time.duration.hours(1n);
+              // also grant ADMIN_ROLE with no delay to ensure that `ROLE_ADMIN` delay is still adhered to
+              await this.manager.connect(this.admin).grantRole(ADMIN_ROLE, this.mock, 0n);
+              await this.manager.connect(this.admin).grantRole(ROLE_ADMIN, this.mock, executionDelay);
+
+              await expect(this.executeManagerCall(fn, args(this), [executionDelay, [true], [true]])).to.emit(
+                this.manager,
+                'OperationExecuted',
+              );
+            });
+          }
+
+          it('does not route through the manager if the governor is not the role admin', async function () {
+            await this.manager.connect(this.admin).grantRole(ADMIN_ROLE, this.mock, 0n);
+
+            await expect(this.proposeManagerCall('grantRole', [ROLE, this.other.address, 0n])).to.eventually.deep.equal(
+              [0n, [false], [false]],
+            );
+          });
+        });
+
+        for (const [fn, data, kind] of [
+          ['updateAuthority', '0x' + '11'.repeat(31), 'truncated'],
+          ['setTargetClosed', ethers.toBeHex(ethers.MaxUint256, 32), 'out of range'],
+          ['grantRole', ethers.toBeHex(2n ** 64n, 32), 'out of range'],
+        ]) {
+          it(`rejects proposing a ${fn} call whose first argument cannot be decoded (${kind})`, async function () {
+            const operation = prepareOperation({
+              sender: this.mock.target,
+              target: this.manager.target,
+              data: ethers.concat([this.manager.interface.getFunction(fn).selector, data]),
+            });
+
+            // the manager also fails to decode it, so the call could never be executed
+            await expect(
+              this.manager.connect(this.admin).execute(operation.operation.target, operation.operation.data),
+            ).to.be.revertedWithoutReason(ethers);
+
+            await this.helper.setProposal([operation.operation], 'descr');
+            await expect(this.helper.propose()).to.be.revertedWithoutReason(ethers);
+          });
+        }
+
+        it('uses canCall for functions that are not admin restricted', async function () {
+          await this.manager.connect(this.admin).grantRole(ADMIN_ROLE, this.mock, 0n);
+
+          await expect(
+            this.proposeManagerCall('cancel', [this.mock.target, this.receiver.target, '0x']),
+          ).to.eventually.deep.equal([0n, [true], [false]]);
+        });
+      });
+
       describe('operating on an Ownable contract', function () {
         const method = selector('$_checkOwner()');
 
