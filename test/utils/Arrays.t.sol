@@ -44,6 +44,69 @@ contract ArraysTest is Test, SymTest {
         assertEq(_toUint256Array(values), expected);
     }
 
+    // The structured shapes below are the worst case for the quicksort pivot
+    // (first element), and fuzz inputs are unlikely to produce them at length.
+    // They mirror the cases the removed Hardhat sort suite used to cover.
+    function testSortStructured() public {
+        for (uint256 shape = 0; shape < 4; ++shape) {
+            uint256[] memory values = _structuredValues(shape);
+            uint256[] memory expected = vm.sort(_copyArray(values));
+            Arrays.sort(values);
+            assertEq(values, expected);
+
+            values = _structuredValues(shape);
+            Arrays.sort(values, _gt);
+            assertEq(values, _reverse(expected));
+        }
+    }
+
+    function testSortStructuredAddress() public {
+        for (uint256 shape = 0; shape < 4; ++shape) {
+            uint256[] memory base = _structuredValues(shape);
+            uint256[] memory expected = vm.sort(_copyArray(base));
+
+            address[] memory values = new address[](base.length);
+            for (uint256 i = 0; i < base.length; ++i) values[i] = address(uint160(base[i]));
+            Arrays.sort(values);
+            assertEq(_toUint256Array(values), expected);
+
+            for (uint256 i = 0; i < base.length; ++i) values[i] = address(uint160(base[i]));
+            Arrays.sort(values, _gtAddress);
+            assertEq(_toUint256Array(values), _reverse(expected));
+        }
+    }
+
+    function testSortStructuredBytes32() public {
+        for (uint256 shape = 0; shape < 4; ++shape) {
+            uint256[] memory base = _structuredValues(shape);
+            uint256[] memory expected = vm.sort(_copyArray(base));
+
+            bytes32[] memory values = new bytes32[](base.length);
+            for (uint256 i = 0; i < base.length; ++i) values[i] = bytes32(base[i]);
+            Arrays.sort(values);
+            assertEq(_toUint256Array(values), expected);
+
+            for (uint256 i = 0; i < base.length; ++i) values[i] = bytes32(base[i]);
+            Arrays.sort(values, _gtBytes32);
+            assertEq(_toUint256Array(values), _reverse(expected));
+        }
+    }
+
+    function _structuredValues(uint256 shape) internal pure returns (uint256[] memory values) {
+        values = new uint256[](384);
+        for (uint256 i = 0; i < values.length; ++i) {
+            if (shape == 0) {
+                values[i] = 42; // identical elements
+            } else if (shape == 1) {
+                values[i] = i + 1; // already sorted
+            } else if (shape == 2) {
+                values[i] = values.length - i; // reversed
+            } else {
+                values[i] = i == 0 ? values.length : i; // almost sorted (sorted, rotated)
+            }
+        }
+    }
+
     function symbolicSort() public pure {
         uint256[] memory values = new uint256[](3);
         for (uint256 i = 0; i < 3; i++) {
