@@ -61,7 +61,24 @@ export default async function generateExposedContracts(
     return errorResult();
   }
 
-  const filteredRootPathsToExpose = rootPathsToExpose.filter(p => force || !compilationJobs.cacheHits.has(p));
+  // A build with --noExpose can warm Hardhat's cache without updating the wrappers. Compare the
+  // individual job IDs (including imports) from the last generation, independent of how jobs were merged.
+  const buildIds = new Map<string, string>();
+  for (const [root, job] of compilationJobs.indexedIndividualJobs) {
+    buildIds.set(root, await job.getBuildId());
+  }
+  const filteredRootPathsToExpose = rootPathsToExpose.filter(
+    p => !compilationJobs.cacheHits.has(p) || manifest.getBuildId(p) !== buildIds.get(p),
+  );
+
+  // Cache hits are absent from the merged jobs. In that case, batch just the roots that need regeneration.
+  const jobs = filteredRootPathsToExpose.some(p => compilationJobs.cacheHits.has(p))
+    ? await hre.solidity.getCompilationJobs(filteredRootPathsToExpose, { force: true })
+    : compilationJobs;
+  if (!jobs.success) {
+    console.error(jobs.formattedReason);
+    return errorResult();
+  }
 
   // Input source name of each exposed npm root (see `npmFilesToBuild`), mapped to the name it was listed with. Cached
   // ones are included, as they are absent from the compilation jobs of the roots that import them.
@@ -87,7 +104,7 @@ export default async function generateExposedContracts(
   const astOnlyBuildInfos = new Map<SolidityBuildInfo, string[]>();
   const compilationJobIds = new Set<string>();
   for (const rootPath of filteredRootPathsToExpose) {
-    const compilationJob = compilationJobs.compilationJobsPerFile.get(rootPath)!;
+    const compilationJob = jobs.compilationJobsPerFile.get(rootPath)!;
     const compilationJobId = await compilationJob.getBuildId();
 
     if (compilationJobIds.has(compilationJobId)) {
@@ -143,7 +160,7 @@ export default async function generateExposedContracts(
         ]),
       );
       manifest.setGenerated(
-        roots,
+        new Map(roots.map(root => [root, buildIds.get(root)!])),
         new Map(
           Array.from(new Set([...exposed.files.keys(), ...exposed.imported]), p => [
             p,

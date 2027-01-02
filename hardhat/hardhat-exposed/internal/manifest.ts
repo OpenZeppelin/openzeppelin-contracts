@@ -10,6 +10,8 @@ export class ExposedManifest {
     private readonly manifestPath: string,
     // exposed file -> root files that produced it
     private readonly owners: Map<string, Set<string>>,
+    // root file -> individual compilation job used to generate its wrappers
+    private readonly buildIds = new Map<string, string>(),
   ) {}
 
   // Returns undefined if the manifest is missing or unreadable, in which case the output directory content is unknown.
@@ -18,9 +20,15 @@ export class ExposedManifest {
     try {
       const data: unknown = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
       if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
-      const entries = Object.entries(data);
-      if (!entries.every(([, o]) => Array.isArray(o) && o.every(x => typeof x === 'string'))) return undefined;
-      return new ExposedManifest(rootDir, manifestPath, new Map(entries.map(([f, o]) => [f, new Set(o)])));
+      const { buildIds = {}, ...files } = data as Record<string, unknown>;
+      if (typeof buildIds !== 'object' || buildIds === null || Array.isArray(buildIds)) return undefined;
+      if (!Object.values(buildIds).every(id => typeof id === 'string')) return undefined;
+      const owners = new Map<string, Set<string>>();
+      for (const [file, roots] of Object.entries(files)) {
+        if (!Array.isArray(roots) || !roots.every(root => typeof root === 'string')) return undefined;
+        owners.set(file, new Set(roots));
+      }
+      return new ExposedManifest(rootDir, manifestPath, owners, new Map(Object.entries(buildIds)));
     } catch {
       return undefined;
     }
@@ -35,10 +43,15 @@ export class ExposedManifest {
     return Array.from(this.owners.keys()).some(file => !fs.existsSync(this.absolute(file)));
   }
 
+  getBuildId(root: string): string | undefined {
+    return this.buildIds.get(this.relative(root));
+  }
+
   // Replaces the exposed files attributed to `roots` (which were just regenerated) by `files`, a map from each
   // generated file to the roots that produced it.
-  setGenerated(roots: Iterable<string>, files: Map<string, string[]>): void {
-    const relRoots = Array.from(roots, r => this.relative(r));
+  setGenerated(roots: Map<string, string>, files: Map<string, string[]>): void {
+    const relRoots = Array.from(roots.keys(), r => this.relative(r));
+    for (const [root, id] of roots) this.buildIds.set(this.relative(root), id);
     for (const owners of this.owners.values()) {
       relRoots.forEach(r => owners.delete(r));
     }
@@ -61,10 +74,9 @@ export class ExposedManifest {
     }
 
     fs.mkdirSync(path.dirname(this.manifestPath), { recursive: true });
-    fs.writeFileSync(
-      this.manifestPath,
-      JSON.stringify(Object.fromEntries(Array.from(this.owners, ([f, o]) => [f, Array.from(o).sort()])), null, 2),
-    );
+    const owners = Object.fromEntries(Array.from(this.owners, ([f, o]) => [f, Array.from(o).sort()]));
+    const buildIds = Object.fromEntries(Array.from(relRoots, root => [root, this.buildIds.get(root)]));
+    fs.writeFileSync(this.manifestPath, JSON.stringify({ ...owners, buildIds }, null, 2));
   }
 
   // Removes a file, and the directories that it leaves empty, up to the output directory. Files outside of the output
