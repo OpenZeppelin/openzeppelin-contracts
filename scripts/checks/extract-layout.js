@@ -12,7 +12,7 @@ const inputArtifacts = artifacts.filter(p => !p.endsWith('.output.json'));
 const includePath = ['contracts/'];
 const skipPath = ['contracts/mocks/'];
 // Files that only exist to be checked, such as storage structs defined by libraries. Kept even under `skipPath`.
-const keepSuffix = '.storage.sol';
+const keepSuffixes = ['.storage.sol', '.storageUpgradeable.sol'];
 const skipKind = ['interface', 'library'];
 
 function extractLayouts(path) {
@@ -28,7 +28,7 @@ function extractLayouts(path) {
     const source = src.replace(/^project\//, '');
     const included =
       includePath.some(prefix => source.startsWith(prefix)) &&
-      (source.endsWith(keepSuffix) || !skipPath.some(prefix => source.startsWith(prefix)));
+      (keepSuffixes.some(suffix => source.endsWith(suffix)) || !skipPath.some(prefix => source.startsWith(prefix)));
     if (!included) {
       continue;
     }

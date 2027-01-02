@@ -27,6 +27,7 @@ runs:
     - name: Extract layout
       run: |
         node scripts/checks/extract-layout.js ${{ inputs.buildinfo }} > ${{ inputs.layout }}
+        jq -e 'any(keys[]; endswith("StorageLayoutUpgradeable"))' ${{ inputs.layout }}
       shell: bash
     - name: Download reference
       if: github.event_name == 'pull_request'
