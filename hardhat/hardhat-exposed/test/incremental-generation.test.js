@@ -45,7 +45,7 @@ describe('hardhat-exposed: incremental generation', function () {
     };
     this.manifest = () => path.join(this.outDir, 'manifest.json');
     // A new environment per build mimics separate CLI invocations
-    this.build = async (exposed, npmFilesToBuild = []) => {
+    this.build = async (exposed, npmFilesToBuild = [], args = {}) => {
       const hre = await createHardhatRuntimeEnvironment(
         {
           plugins: [hardhatExposed],
@@ -56,7 +56,7 @@ describe('hardhat-exposed: incremental generation', function () {
         {},
         this.root,
       );
-      await hre.tasks.getTask('build').run({});
+      await hre.tasks.getTask('build').run(args);
     };
   });
 
@@ -90,6 +90,21 @@ describe('hardhat-exposed: incremental generation', function () {
     await this.build();
     expect(fs.statSync(this.wrapper('A')).mtimeMs).to.be.greaterThan(0);
     expect(fs.statSync(this.wrapper('B')).mtimeMs).to.equal(0);
+  });
+
+  it('regenerates only changed wrappers after a build with --noExpose', async function () {
+    this.write('A');
+    this.write('B');
+    await this.build();
+    const before = fs.statSync(this.wrapper('B')).mtimeMs;
+
+    this.write('A', 'Updated');
+    await this.build(undefined, [], { noExpose: true });
+    expect(fs.readFileSync(this.wrapper('A'), 'utf8')).to.include('contract $A ');
+
+    await this.build();
+    expect(fs.readFileSync(this.wrapper('A'), 'utf8')).to.include('contract $Updated ');
+    expect(fs.statSync(this.wrapper('B')).mtimeMs).to.equal(before);
   });
 
   it('removes the wrapper of a deleted source', async function () {
